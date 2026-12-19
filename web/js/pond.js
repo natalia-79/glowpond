@@ -1,5 +1,21 @@
+const videoEl = document.getElementById('bg-video');
 const canvas = document.getElementById('pond');
-const ctx = canvas.getContext('2d', { alpha: false });
+const ctx = canvas.getContext('2d', { alpha: true });
+const pondVideos = [
+  'https://cdn.pixabay.com/video/2024/01/27/198261-907094569_large.mp4',
+  'https://cdn.pixabay.com/video/2020/05/01/37772-414754787_large.mp4',
+  'https://cdn.pixabay.com/video/2024/09/05/229993-907094569_large.mp4'
+];
+let videoIndex = 0;
+
+function loadVideo(i) {
+  videoIndex = ((i % pondVideos.length) + pondVideos.length) % pondVideos.length;
+  videoEl.src = pondVideos[videoIndex];
+  videoEl.load();
+  videoEl.play().catch(() => {});
+}
+loadVideo(0);
+document.getElementById('video').onclick = () => loadVideo(videoIndex + 1);
 let lotuses = [];
 let ripples = [];
 let particles = [];
@@ -196,18 +212,12 @@ function drawLotus(l) {
 }
 
 function animate() {
-  const tod = getTimeOfDay();
-  let bg = '#0a0e1a';
-  if (tod === 'dawn') bg = '#12182a';
-  if (tod === 'day') bg = '#0e1424';
-  if (tod === 'dusk') bg = '#0c1020';
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
-  const water = ctx.createLinearGradient(0, window.innerHeight * 0.36, 0, window.innerHeight);
-  water.addColorStop(0, 'rgba(20, 32, 64, 0.32)');
-  water.addColorStop(1, 'rgba(6, 10, 28, 0.78)');
+  ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+  const water = ctx.createLinearGradient(0, window.innerHeight * 0.3, 0, window.innerHeight);
+  water.addColorStop(0, 'rgba(10, 20, 40, 0.15)');
+  water.addColorStop(1, 'rgba(5, 10, 25, 0.35)');
   ctx.fillStyle = water;
-  ctx.fillRect(0, window.innerHeight * 0.3, window.innerWidth, window.innerHeight);
+  ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
 
   if (breathing) breathPhase += 0.013;
 
