@@ -4,20 +4,22 @@ A soft techno-zen digital lotus sanctuary for relaxation.
 
 Open the pond. Breathe. Chill.
 
-## What it is
-- Interactive glowing lotus pond
-- Soft ambient tone
+## Features
+- Interactive glowing lotus pond (ripples + blooms)
+- Soft multi-layer ambient sound (pad, water, chime) with mixer
 - Breathing visual sync
-- Responsive (mobile + desktop)
-- PWA-ready
-- Capacitor-ready for iOS and Android app stores
+- Personal lotus that grows with time spent (saved locally)
+- Time-of-day atmospheric shifts
+- Responsive mobile + desktop
+- Fullscreen
+- PWA-ready + Capacitor-ready for iOS / Play Store
 
 ## Quick start (web)
 ```bash
 cd glowpond
 npx serve web
 ```
-Open the local URL. Click/tap the water. Try Breathe and Fullscreen.
+Open the local URL. Click/tap the water. Try Breathe, Mixer, and Fullscreen.
 
 ## App store path (iOS + Android)
 This is a static web app prepared for Capacitor.
@@ -34,19 +36,8 @@ npx cap open android  # Android Studio
 
 Then build and submit through Xcode (App Store) and Android Studio (Play Store).
 
-## Project structure
-```
-web/
-  index.html
-  css/style.css
-  js/pond.js
-  manifest.json
-package.json
-README.md
-```
-
 ## Status
-Early interactive prototype. Core pond + interaction is live. Next: richer sound layers, personal lotus growth, better assets, and store builds.
+Interactive prototype with core pond, sound mixer, personal lotus growth, and time-of-day atmosphere. Next: richer visuals, shareable moments, and store builds.
 
 ## License
 MIT

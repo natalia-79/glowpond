@@ -15,11 +15,20 @@
 <div class="ui">
   <h1>GLOWPOND</h1>
   <p class="tagline">soft light · soft sound · soft mind</p>
+  <div id="lotus-status" class="status">your lotus is resting</div>
 </div>
 <div class="controls">
   <button id="breathe" aria-label="Toggle breathing">Breathe</button>
   <button id="sound" aria-label="Toggle sound">Sound</button>
+  <button id="mixer" aria-label="Sound mixer">Mixer</button>
   <button id="fullscreen" aria-label="Fullscreen">Full</button>
+</div>
+<div id="mixer-panel" class="panel hidden">
+  <h3>Sound</h3>
+  <label>Pad <input type="range" id="vol-pad" min="0" max="100" value="35"></label>
+  <label>Water <input type="range" id="vol-water" min="0" max="100" value="20"></label>
+  <label>Chime <input type="range" id="vol-chime" min="0" max="100" value="12"></label>
+  <button id="close-mixer">Close</button>
 </div>
 <script src="js/pond.js"></script>
 </body>

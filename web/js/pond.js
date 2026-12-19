@@ -1,18 +1,22 @@
 const canvas = document.getElementById('pond');
 const ctx = canvas.getContext('2d', { alpha: false });
-let width, height, dpr;
 let lotuses = [];
 let ripples = [];
 let particles = [];
 let breathing = false;
 let breathPhase = 0;
 let soundOn = true;
-let audioCtx, osc, gain;
+let audioCtx;
+let layers = { pad: null, water: null, chime: null };
+let gains = { pad: null, water: null, chime: null };
+let sessionStart = Date.now();
+let totalMinutes = parseFloat(localStorage.getItem('glowpond-minutes') || '0');
+let lotusLevel = Math.min(5, Math.floor(totalMinutes / 5));
 
 function resize() {
-  dpr = Math.min(window.devicePixelRatio || 1, 2);
-  width = canvas.width = Math.floor(window.innerWidth * dpr);
-  height = canvas.height = Math.floor(window.innerHeight * dpr);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.floor(window.innerWidth * dpr);
+  canvas.height = Math.floor(window.innerHeight * dpr);
   canvas.style.width = window.innerWidth + 'px';
   canvas.style.height = window.innerHeight + 'px';
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -23,73 +27,132 @@ resize();
 
 function initLotuses() {
   lotuses = [];
-  const count = Math.max(5, Math.min(12, Math.floor(window.innerWidth / 180)));
+  const count = Math.max(5, Math.min(11, Math.floor(window.innerWidth / 190)));
   for (let i = 0; i < count; i++) {
     lotuses.push({
-      x: window.innerWidth * (0.15 + Math.random() * 0.7),
-      y: window.innerHeight * (0.28 + Math.random() * 0.55),
-      size: 36 + Math.random() * 48,
-      open: 0.35 + Math.random() * 0.45,
-      glow: 0.55 + Math.random() * 0.4,
-      phase: Math.random() * Math.PI * 2
+      x: window.innerWidth * (0.12 + Math.random() * 0.76),
+      y: window.innerHeight * (0.26 + Math.random() * 0.58),
+      size: 34 + Math.random() * 50,
+      open: 0.3 + Math.random() * 0.5,
+      glow: 0.5 + Math.random() * 0.45,
+      phase: Math.random() * Math.PI * 2,
+      personal: i === 0
     });
   }
+  updateStatus();
+}
+
+function updateStatus() {
+  const el = document.getElementById('lotus-status');
+  const names = ['resting', 'awakening', 'opening', 'glowing', 'blooming', 'radiant'];
+  el.textContent = `your lotus is ${names[lotusLevel]} · ${Math.floor(totalMinutes)} min`;
 }
 
 function spawnParticle(x, y) {
   particles.push({
     x, y,
-    vx: (Math.random() - 0.5) * 0.9,
-    vy: -0.4 - Math.random() * 1.1,
+    vx: (Math.random() - 0.5) * 0.85,
+    vy: -0.35 - Math.random() * 1,
     life: 1,
-    size: 1 + Math.random() * 2.2
+    size: 1 + Math.random() * 2
   });
+}
+
+function getTimeOfDay() {
+  const h = new Date().getHours();
+  if (h < 6) return 'night';
+  if (h < 10) return 'dawn';
+  if (h < 17) return 'day';
+  if (h < 20) return 'dusk';
+  return 'night';
 }
 
 function initAudio() {
   if (audioCtx) return;
   audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  osc = audioCtx.createOscillator();
-  gain = audioCtx.createGain();
-  osc.type = 'sine';
-  osc.frequency.value = 98;
-  gain.gain.value = 0.035;
-  osc.connect(gain);
-  gain.connect(audioCtx.destination);
-  osc.start();
+  const padOsc = audioCtx.createOscillator();
+  padOsc.type = 'sine';
+  padOsc.frequency.value = 98;
+  gains.pad = audioCtx.createGain();
+  gains.pad.gain.value = 0.035;
+  padOsc.connect(gains.pad);
+  gains.pad.connect(audioCtx.destination);
+  padOsc.start();
+  layers.pad = padOsc;
+  const bufferSize = 2 * audioCtx.sampleRate;
+  const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+  const output = noiseBuffer.getChannelData(0);
+  for (let i = 0; i < bufferSize; i++) output[i] = Math.random() * 2 - 1;
+  const noise = audioCtx.createBufferSource();
+  noise.buffer = noiseBuffer;
+  noise.loop = true;
+  const filter = audioCtx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = 400;
+  gains.water = audioCtx.createGain();
+  gains.water.gain.value = 0.02;
+  noise.connect(filter);
+  filter.connect(gains.water);
+  gains.water.connect(audioCtx.destination);
+  noise.start();
+  layers.water = noise;
+  const chime = audioCtx.createOscillator();
+  chime.type = 'triangle';
+  chime.frequency.value = 440;
+  gains.chime = audioCtx.createGain();
+  gains.chime.gain.value = 0.008;
+  chime.connect(gains.chime);
+  gains.chime.connect(audioCtx.destination);
+  chime.start();
+  layers.chime = chime;
+  applyVolumes();
+}
+
+function applyVolumes() {
+  if (!gains.pad) return;
+  const pad = (document.getElementById('vol-pad').value / 100) * 0.1;
+  const water = (document.getElementById('vol-water').value / 100) * 0.06;
+  const chime = (document.getElementById('vol-chime').value / 100) * 0.03;
+  gains.pad.gain.value = soundOn ? pad : 0;
+  gains.water.gain.value = soundOn ? water : 0;
+  gains.chime.gain.value = soundOn ? chime : 0;
 }
 
 document.getElementById('sound').onclick = () => {
   soundOn = !soundOn;
-  if (gain) gain.gain.value = soundOn ? 0.035 : 0;
+  applyVolumes();
   document.getElementById('sound').textContent = soundOn ? 'Sound' : 'Muted';
   document.getElementById('sound').classList.toggle('active', soundOn);
 };
-
 document.getElementById('breathe').onclick = () => {
   breathing = !breathing;
   document.getElementById('breathe').textContent = breathing ? 'Still' : 'Breathe';
   document.getElementById('breathe').classList.toggle('active', breathing);
 };
-
 document.getElementById('fullscreen').onclick = () => {
-  if (!document.fullscreenElement) {
-    document.documentElement.requestFullscreen().catch(() => {});
-  } else {
-    document.exitFullscreen();
-  }
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+  else document.exitFullscreen();
 };
+document.getElementById('mixer').onclick = () => {
+  document.getElementById('mixer-panel').classList.toggle('hidden');
+};
+document.getElementById('close-mixer').onclick = () => {
+  document.getElementById('mixer-panel').classList.add('hidden');
+};
+['vol-pad', 'vol-water', 'vol-chime'].forEach(id => {
+  document.getElementById(id).oninput = applyVolumes;
+});
 
 function handlePointer(e) {
   const rect = canvas.getBoundingClientRect();
   const x = (e.clientX || e.touches?.[0]?.clientX) - rect.left;
   const y = (e.clientY || e.touches?.[0]?.clientY) - rect.top;
-  if (x == null || y == null) return;
+  if (x == null) return;
   ripples.push({ x, y, r: 0, life: 1 });
-  for (let i = 0; i < 10; i++) spawnParticle(x, y);
+  for (let i = 0; i < 9; i++) spawnParticle(x, y);
   lotuses.forEach(l => {
     const d = Math.hypot(l.x - x, l.y - y);
-    if (d < 220) l.open = Math.min(1, l.open + 0.18);
+    if (d < 230) l.open = Math.min(1, l.open + 0.16);
   });
   if (!audioCtx) initAudio();
 }
@@ -97,82 +160,100 @@ canvas.addEventListener('click', handlePointer);
 canvas.addEventListener('touchstart', (e) => { e.preventDefault(); handlePointer(e); }, { passive: false });
 
 function drawLotus(l) {
-  const open = breathing ? 0.45 + 0.55 * Math.sin(breathPhase + l.phase) : l.open;
+  let open = breathing ? 0.42 + 0.58 * Math.sin(breathPhase + l.phase) : l.open;
+  if (l.personal) open = Math.min(1, open + lotusLevel * 0.08);
+  const glowBoost = l.personal ? 1 + lotusLevel * 0.12 : 1;
   ctx.save();
   ctx.translate(l.x, l.y);
-  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, l.size * 1.9);
-  g.addColorStop(0, `rgba(255, 140, 180, ${0.42 * l.glow})`);
-  g.addColorStop(0.45, `rgba(170, 100, 220, ${0.16 * l.glow})`);
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, l.size * 2);
+  g.addColorStop(0, `rgba(255, 140, 180, ${0.4 * l.glow * glowBoost})`);
+  g.addColorStop(0.4, `rgba(160, 90, 210, ${0.14 * l.glow})`);
   g.addColorStop(1, 'transparent');
   ctx.fillStyle = g;
   ctx.beginPath();
-  ctx.arc(0, 0, l.size * 1.9, 0, Math.PI * 2);
+  ctx.arc(0, 0, l.size * 2, 0, Math.PI * 2);
   ctx.fill();
   for (let i = 0; i < 8; i++) {
     ctx.save();
     ctx.rotate((i / 8) * Math.PI * 2);
     ctx.beginPath();
-    ctx.ellipse(0, -l.size * 0.38 * open, l.size * 0.19, l.size * 0.48 * open, 0, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(255, ${135 + i * 6}, ${175 + i * 7}, 0.78)`;
+    ctx.ellipse(0, -l.size * 0.36 * open, l.size * 0.18, l.size * 0.46 * open, 0, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255, ${130 + i * 5}, ${170 + i * 6}, 0.76)`;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 210, 230, 0.35)';
-    ctx.lineWidth = 0.7;
+    ctx.strokeStyle = 'rgba(255, 205, 225, 0.32)';
+    ctx.lineWidth = 0.65;
     ctx.beginPath();
-    ctx.moveTo(0, -l.size * 0.08 * open);
-    ctx.lineTo(0, -l.size * 0.72 * open);
+    ctx.moveTo(0, -l.size * 0.06 * open);
+    ctx.lineTo(0, -l.size * 0.7 * open);
     ctx.stroke();
     ctx.restore();
   }
   ctx.beginPath();
-  ctx.arc(0, 0, l.size * 0.13, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(255, 215, 150, 0.92)';
+  ctx.arc(0, 0, l.size * 0.12, 0, Math.PI * 2);
+  ctx.fillStyle = l.personal ? 'rgba(255, 220, 140, 0.95)' : 'rgba(255, 210, 145, 0.9)';
   ctx.fill();
   ctx.restore();
 }
 
 function animate() {
-  ctx.fillStyle = '#0a0e1a';
+  const tod = getTimeOfDay();
+  let bg = '#0a0e1a';
+  if (tod === 'dawn') bg = '#12182a';
+  if (tod === 'day') bg = '#0e1424';
+  if (tod === 'dusk') bg = '#0c1020';
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
-  const water = ctx.createLinearGradient(0, window.innerHeight * 0.38, 0, window.innerHeight);
-  water.addColorStop(0, 'rgba(18, 28, 58, 0.35)');
-  water.addColorStop(1, 'rgba(8, 12, 32, 0.75)');
+  const water = ctx.createLinearGradient(0, window.innerHeight * 0.36, 0, window.innerHeight);
+  water.addColorStop(0, 'rgba(20, 32, 64, 0.32)');
+  water.addColorStop(1, 'rgba(6, 10, 28, 0.78)');
   ctx.fillStyle = water;
-  ctx.fillRect(0, window.innerHeight * 0.32, window.innerWidth, window.innerHeight);
+  ctx.fillRect(0, window.innerHeight * 0.3, window.innerWidth, window.innerHeight);
 
-  if (breathing) breathPhase += 0.014;
+  if (breathing) breathPhase += 0.013;
 
   ripples.forEach(r => {
     ctx.beginPath();
     ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
-    ctx.strokeStyle = `rgba(255, 155, 195, ${r.life * 0.45})`;
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = `rgba(255, 150, 190, ${r.life * 0.42})`;
+    ctx.lineWidth = 1.3;
     ctx.stroke();
-    r.r += 2.2;
-    r.life -= 0.014;
+    r.r += 2.1;
+    r.life -= 0.013;
   });
   ripples = ripples.filter(r => r.life > 0);
 
   particles.forEach(p => {
     ctx.beginPath();
     ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(255, 175, 205, ${p.life})`;
+    ctx.fillStyle = `rgba(255, 170, 200, ${p.life})`;
     ctx.fill();
     p.x += p.vx;
     p.y += p.vy;
-    p.life -= 0.011;
+    p.life -= 0.01;
   });
   particles = particles.filter(p => p.life > 0);
 
   lotuses.forEach(drawLotus);
 
-  if (Math.random() < 0.25) {
-    spawnParticle(Math.random() * window.innerWidth, window.innerHeight * 0.35 + Math.random() * window.innerHeight * 0.55);
+  if (Math.random() < 0.22) {
+    spawnParticle(Math.random() * window.innerWidth, window.innerHeight * 0.32 + Math.random() * window.innerHeight * 0.55);
   }
+
+  const elapsed = (Date.now() - sessionStart) / 60000;
+  if (elapsed > 0.5 && Math.floor(elapsed * 2) !== Math.floor(((Date.now() - 500) - sessionStart) / 60000 * 2)) {
+    totalMinutes += 0.5;
+    localStorage.setItem('glowpond-minutes', totalMinutes.toFixed(1));
+    const newLevel = Math.min(5, Math.floor(totalMinutes / 5));
+    if (newLevel !== lotusLevel) {
+      lotusLevel = newLevel;
+      updateStatus();
+    }
+  }
+
   requestAnimationFrame(animate);
 }
 animate();
 
-// Start audio context on first interaction
 document.body.addEventListener('pointerdown', () => {
   if (!audioCtx) initAudio();
 }, { once: true });

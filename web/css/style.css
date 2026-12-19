@@ -17,7 +17,7 @@ canvas {
 }
 .ui {
   position: fixed;
-  top: max(2rem, env(safe-area-inset-top));
+  top: max(1.5rem, env(safe-area-inset-top));
   left: 0;
   right: 0;
   text-align: center;
@@ -27,23 +27,29 @@ canvas {
 h1 {
   font-weight: 300;
   letter-spacing: 0.25em;
-  font-size: clamp(1.8rem, 5vw, 2.8rem);
+  font-size: clamp(1.6rem, 4.5vw, 2.6rem);
   text-shadow: 0 0 24px rgba(255, 140, 180, 0.45);
 }
 .tagline {
-  margin-top: 0.4rem;
-  font-size: 0.85rem;
-  opacity: 0.65;
+  margin-top: 0.3rem;
+  font-size: 0.8rem;
+  opacity: 0.6;
   letter-spacing: 0.08em;
+}
+.status {
+  margin-top: 0.6rem;
+  font-size: 0.75rem;
+  opacity: 0.5;
+  letter-spacing: 0.04em;
 }
 .controls {
   position: fixed;
-  bottom: max(1.5rem, env(safe-area-inset-bottom));
+  bottom: max(1.2rem, env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   z-index: 10;
   display: flex;
-  gap: 0.75rem;
+  gap: 0.6rem;
   flex-wrap: wrap;
   justify-content: center;
 }
@@ -51,14 +57,14 @@ button {
   background: rgba(255, 140, 180, 0.12);
   border: 1px solid rgba(255, 160, 200, 0.28);
   color: #f0d8e4;
-  padding: 0.65rem 1.1rem;
+  padding: 0.6rem 1rem;
   border-radius: 999px;
   cursor: pointer;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   transition: background 0.25s, box-shadow 0.25s;
-  min-width: 4.5rem;
+  min-width: 4.2rem;
 }
 button:hover, button:focus-visible {
   background: rgba(255, 140, 180, 0.28);
@@ -68,7 +74,45 @@ button:hover, button:focus-visible {
 button.active {
   background: rgba(255, 140, 180, 0.35);
 }
+.panel {
+  position: fixed;
+  bottom: max(5rem, env(safe-area-inset-bottom) + 4rem);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  background: rgba(12, 16, 32, 0.85);
+  border: 1px solid rgba(255, 160, 200, 0.2);
+  border-radius: 16px;
+  padding: 1rem 1.2rem;
+  backdrop-filter: blur(16px);
+  min-width: 220px;
+  text-align: left;
+}
+.panel.hidden { display: none; }
+.panel h3 {
+  font-weight: 400;
+  font-size: 0.9rem;
+  margin-bottom: 0.8rem;
+  letter-spacing: 0.05em;
+  text-align: center;
+}
+.panel label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.8rem;
+  margin-bottom: 0.5rem;
+  opacity: 0.85;
+}
+.panel input[type="range"] {
+  width: 110px;
+  accent-color: #ff8cb4;
+}
+.panel button {
+  margin-top: 0.6rem;
+  width: 100%;
+}
 @media (min-width: 900px) {
-  .controls { gap: 1rem; }
-  button { padding: 0.7rem 1.4rem; font-size: 0.9rem; }
+  .controls { gap: 0.9rem; }
+  button { padding: 0.65rem 1.3rem; font-size: 0.88rem; }
 }
