@@ -63,14 +63,10 @@ jobs:
   swift-core:
     name: Swift Companion Core
     runs-on: ubuntu-latest
+    container: swift:5.10
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Setup Swift
-        uses: swift-actions/setup-swift@v2
-        with:
-          swift-version: "5.9"
 
       - name: Run Swift tests
         working-directory: mobile/ios
