@@ -1,91 +1,113 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="mist" data-text="standard" data-motion="gentle">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" content="#101d1b">
-<meta name="description" content="GlowPond, a cozy lotus pond for slow evenings. Set a daily calm goal and watch your lotus bloom.">
+<meta name="theme-color" content="#1c2b29">
+<meta name="description" content="GlowPond, a calm lotus pond and safe space to rest, breathe, and set a gentle daily goal.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>GlowPond · a cozy lotus sanctuary</title>
+<title>GlowPond · a calm lotus sanctuary</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2216%22%20fill%3D%22%231c302b%22%2F%3E%3Cellipse%20cx%3D%2232%22%20cy%3D%2250%22%20rx%3D%2224%22%20ry%3D%225%22%20fill%3D%22%233c6252%22%2F%3E%3Cpath%20d%3D%22M32%2012c5%207%207.5%2014%207.5%2021%200%205-2.5%209.5-7.5%2013.5C27%2042.5%2024.5%2038%2024.5%2033c0-7%202.5-14%207.5-21z%22%20fill%3D%22%23fdf1e8%22%2F%3E%3Cpath%20d%3D%22M10%2030c8%201.5%2014%205%2018%2011%202.5%203.5%203%207.5%201.5%2011.5-6-1-11-4-14.5-8.5C12.5%2040.5%2010.8%2035.5%2010%2030z%22%20fill%3D%22%23f5c2be%22%2F%3E%3Cpath%20d%3D%22M54%2030c-8%201.5-14%205-18%2011-2.5%203.5-3%207.5-1.5%2011.5%206-1%2011-4%2014.5-8.5%202.5-3.5%204.2-8.5%205-14z%22%20fill%3D%22%23f5c2be%22%2F%3E%3Cpath%20d%3D%22M18%2024c5%204%209%208.5%2011%2014%201.3%203.5%201.2%207-.3%2010.5-4.5-2-8-5.5-10-10.3C17.3%2034.3%2017%2029.5%2018%2024z%22%20fill%3D%22%23e69ca3%22%2F%3E%3Cpath%20d%3D%22M46%2024c-5%204-9%208.5-11%2014-1.3%203.5-1.2%207%20.3%2010.5%204.5-2%208-5.5%2010-10.3%201.4-3.9%201.7-8.7.7-14.2z%22%20fill%3D%22%23e69ca3%22%2F%3E%3Ccircle%20cx%3D%2232%22%20cy%3D%2245%22%20r%3D%223.2%22%20fill%3D%22%23f3ca8c%22%2F%3E%3C%2Fsvg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400&family=Nunito:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400&family=Nunito:wght@400;500;600;700&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 <link rel="manifest" href="manifest.json">
 </head>
 <body class="scene-painterly">
-<video id="bg-video" muted loop playsinline preload="none" aria-hidden="true"></video>
-<div id="video-tint" aria-hidden="true"></div>
-<canvas id="pond" aria-label="Lotus pond. Tap the water to send ripples."></canvas>
+<canvas id="pond" aria-label="Calm lotus pond. You can tap the water to make soft ripples."></canvas>
+<div id="scrim" class="scrim" hidden aria-hidden="true"></div>
 
 <header class="ui">
   <h1>GlowPond</h1>
-  <p class="tagline">a cozy lotus pond for slow evenings</p>
-  <button id="lotus-pill" class="lotus-pill" type="button" aria-haspopup="dialog" aria-controls="goal-panel" title="Open My Lotus">
-    <span class="pill-lotus" aria-hidden="true">
-      <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 4c1.6 2.2 2.4 4.6 2.4 7.2 0 1.6-.8 3-2.4 4.3-1.6-1.3-2.4-2.7-2.4-4.3C9.6 8.6 10.4 6.2 12 4z" fill="#f5c2be"/><path d="M4 11c2.6.4 4.6 1.6 6 3.6.8 1.2.9 2.5.4 3.9-2-.3-3.6-1.2-4.8-2.8C4.6 14.3 4.1 12.7 4 11z" fill="#e69ca3"/><path d="M20 11c-2.6.4-4.6 1.6-6 3.6-.8 1.2-.9 2.5-.4 3.9 2-.3 3.6-1.2 4.8-2.8 1-1.4 1.5-3 1.6-4.7z" fill="#e69ca3"/><path d="M3 18.5c3 1.6 6 2.3 9 2.3s6-.7 9-2.3c-1.6 2.4-4.6 3.6-9 3.6s-7.4-1.2-9-3.6z" fill="#f3ca8c" opacity=".85"/></svg>
-    </span>
-    <span id="pill-text">My Lotus · 0 / 10 min · Resting Bud</span>
+  <p class="tagline">a calm, quiet place to rest</p>
+  <button id="lotus-pill" class="lotus-pill" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="goal-panel" title="Open My Lotus">
+    <span class="pill-lotus" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12 3.5c1.7 2.3 2.5 4.8 2.5 7.5 0 1.7-.8 3.2-2.5 4.5-1.7-1.3-2.5-2.8-2.5-4.5 0-2.7.8-5.2 2.5-7.5z" fill="currentColor" opacity=".95"/><path d="M3.5 10.5c2.7.5 4.8 1.7 6.2 3.8.9 1.3 1 2.7.5 4.1-2.1-.3-3.8-1.3-5-2.9-1-1.4-1.6-3.1-1.7-5z" fill="currentColor" opacity=".7"/><path d="M20.5 10.5c-2.7.5-4.8 1.7-6.2 3.8-.9 1.3-1 2.7-.5 4.1 2.1-.3 3.8-1.3 5-2.9 1-1.4 1.6-3.1 1.7-5z" fill="currentColor" opacity=".7"/><path d="M2.5 18.5c3 1.5 6.2 2.2 9.5 2.2s6.5-.7 9.5-2.2c-1.7 2.4-4.8 3.6-9.5 3.6s-7.8-1.2-9.5-3.6z" fill="currentColor" opacity=".55"/></svg></span>
+    <span id="pill-text">My Lotus · 0 / 5 min · Resting Bud</span>
   </button>
 </header>
 
-<div id="breath-cue" class="breath-cue" hidden aria-live="polite">
-  <span class="breath-dot" aria-hidden="true"></span>
-  <span id="breath-label">Inhale softly</span>
-  <span id="breath-count" class="breath-count">4</span>
-</div>
-
-<p id="welcome" class="welcome" hidden>
-  <span>Tap the water to send ripples · Open <strong>My Lotus</strong> to set a daily goal</span>
-  <button id="welcome-close" type="button" aria-label="Dismiss welcome">×</button>
-</p>
+<section id="breath-cue" class="breath-cue" hidden aria-label="Guided breathing">
+  <div class="breath-main" aria-live="polite">
+    <span class="breath-dot" aria-hidden="true"></span>
+    <span id="breath-label">Breathe in slowly</span>
+    <span id="breath-count" class="breath-count">4</span>
+  </div>
+  <div class="breath-bar" aria-hidden="true"><div id="breath-fill" class="breath-fill"></div></div>
+  <p id="breath-pattern" class="breath-pattern">Breathe in 4s · Hold 2s · Breathe out 6s</p>
+  <div class="breath-actions">
+    <button id="breath-pause" type="button" aria-pressed="false">Pause</button>
+    <button id="breath-pace" type="button" aria-pressed="false">Slower pace</button>
+    <button id="breath-stop" type="button">Stop</button>
+  </div>
+</section>
 
 <div id="scene-label" class="scene-label" hidden aria-live="polite"></div>
 
 <nav class="controls" aria-label="Pond controls">
-  <button id="my-lotus" type="button" aria-haspopup="dialog" aria-controls="goal-panel">My Lotus</button>
-  <button id="breathe" type="button" aria-pressed="false" aria-label="Toggle guided breathing">Breathe</button>
-  <button id="sound" type="button" aria-pressed="false" aria-label="Toggle sound">Sound</button>
-  <button id="mixer" type="button" aria-expanded="false" aria-controls="mixer-panel">Mixer</button>
-  <button id="scene" type="button" aria-label="Cycle scene and time of day">Scene</button>
-  <button id="fullscreen" type="button" aria-label="Fullscreen">Full</button>
+  <button id="my-lotus" class="ctrl" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="goal-panel">
+    <span class="ctrl-icon"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12 3.5c1.7 2.3 2.5 4.8 2.5 7.5 0 1.7-.8 3.2-2.5 4.5-1.7-1.3-2.5-2.8-2.5-4.5 0-2.7.8-5.2 2.5-7.5z" fill="currentColor" opacity=".95"/><path d="M3.5 10.5c2.7.5 4.8 1.7 6.2 3.8.9 1.3 1 2.7.5 4.1-2.1-.3-3.8-1.3-5-2.9-1-1.4-1.6-3.1-1.7-5z" fill="currentColor" opacity=".7"/><path d="M20.5 10.5c-2.7.5-4.8 1.7-6.2 3.8-.9 1.3-1 2.7-.5 4.1 2.1-.3 3.8-1.3 5-2.9 1-1.4 1.6-3.1 1.7-5z" fill="currentColor" opacity=".7"/><path d="M2.5 18.5c3 1.5 6.2 2.2 9.5 2.2s6.5-.7 9.5-2.2c-1.7 2.4-4.8 3.6-9.5 3.6s-7.8-1.2-9.5-3.6z" fill="currentColor" opacity=".55"/></svg></span><span class="ctrl-label">My Lotus</span>
+  </button>
+  <button id="breathe" class="ctrl" type="button" aria-pressed="false" aria-label="Breathe: start guided breathing">
+    <span class="ctrl-icon"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4" fill="currentColor" opacity=".9"/><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8" opacity=".6"/></svg></span><span class="ctrl-label">Breathe</span>
+  </button>
+  <button id="sounds" class="ctrl" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="sounds-panel">
+    <span class="ctrl-icon"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" opacity=".9"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity=".7"/></svg></span><span class="ctrl-label">Sounds</span>
+  </button>
+  <button id="comfort" class="ctrl" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="comfort-panel">
+    <span class="ctrl-icon"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity=".7"/><circle cx="9" cy="7" r="2.4" fill="currentColor"/><circle cx="15" cy="12" r="2.4" fill="currentColor"/><circle cx="11" cy="17" r="2.4" fill="currentColor"/></svg></span><span class="ctrl-label">Comfort</span>
+  </button>
+  <button id="scene" class="ctrl" type="button" aria-label="Scene: change the pond mood">
+    <span class="ctrl-icon"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="currentColor" opacity=".9"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" opacity=".65"/></svg></span><span class="ctrl-label">Scene</span>
+  </button>
 </nav>
+<p id="control-hint" class="control-hint">Comfort changes motion, colours and text. Sounds start off.</p>
 
-<section id="goal-panel" class="panel goal-panel" hidden role="dialog" aria-modal="false" aria-labelledby="goal-title">
+<section id="goal-panel" class="panel goal-panel" hidden role="dialog" aria-modal="true" aria-labelledby="goal-title">
   <div class="panel-head">
     <div>
       <h2 id="goal-title">My Lotus</h2>
-      <p class="panel-sub">Set an intention and a daily calm goal. Your lotus blooms as you reach it.</p>
+      <p class="panel-sub">A gentle daily goal for your lotus. Three small steps, at your own pace.</p>
     </div>
     <button id="close-goal" class="icon-btn" type="button" aria-label="Close My Lotus">×</button>
   </div>
 
   <form id="goal-form" autocomplete="off">
-    <label class="field-label" for="intention">Your intention</label>
+    <div class="step">
+      <span class="step-num" aria-hidden="true">1</span>
+      <label class="field-label" for="intention">Pick or write a gentle intention</label>
+    </div>
     <input id="intention" name="intention" type="text" maxlength="40" placeholder="e.g. Unwind after work">
     <div class="chips" role="group" aria-label="Intention suggestions">
-      <button type="button" class="chip" data-intention="Unwind after work">Unwind after work</button>
-      <button type="button" class="chip" data-intention="Read peacefully">Read peacefully</button>
-      <button type="button" class="chip" data-intention="Breathe and reset">Breathe and reset</button>
-      <button type="button" class="chip" data-intention="Evening tea">Evening tea</button>
-      <button type="button" class="chip" data-intention="Gentle stretch">Gentle stretch</button>
+      <button type="button" class="chip" data-intention="Unwind after work" aria-pressed="false">Unwind after work</button>
+      <button type="button" class="chip" data-intention="Read peacefully" aria-pressed="false">Read peacefully</button>
+      <button type="button" class="chip" data-intention="Breathe and reset" aria-pressed="false">Breathe and reset</button>
+      <button type="button" class="chip" data-intention="Evening tea" aria-pressed="false">Evening tea</button>
+      <button type="button" class="chip" data-intention="Gentle stretch" aria-pressed="false">Gentle stretch</button>
     </div>
 
-    <span class="field-label" id="target-label">Daily calm target</span>
+    <div class="step">
+      <span class="step-num" aria-hidden="true">2</span>
+      <span class="field-label" id="target-label">Choose an easy daily pace</span>
+    </div>
     <div class="targets" role="radiogroup" aria-labelledby="target-label">
-      <button type="button" class="target" role="radio" data-target="5" aria-checked="false">5<span>min</span></button>
-      <button type="button" class="target" role="radio" data-target="10" aria-checked="true">10<span>min</span></button>
+      <button type="button" class="target" role="radio" data-target="2" aria-checked="false">2<span>min</span></button>
+      <button type="button" class="target" role="radio" data-target="5" aria-checked="true">5<span>min</span></button>
+      <button type="button" class="target" role="radio" data-target="10" aria-checked="false">10<span>min</span></button>
       <button type="button" class="target" role="radio" data-target="15" aria-checked="false">15<span>min</span></button>
       <button type="button" class="target" role="radio" data-target="20" aria-checked="false">20<span>min</span></button>
-      <button type="button" class="target" role="radio" data-target="30" aria-checked="false">30<span>min</span></button>
     </div>
-    <button id="save-goal" type="submit" class="primary">Save goal</button>
+    <button id="save-goal" type="submit" class="primary">Save my goal</button>
   </form>
 
+  <div class="step">
+    <span class="step-num" aria-hidden="true">3</span>
+    <span class="field-label">Tend your lotus whenever you're ready</span>
+  </div>
   <div class="progress-card">
     <div class="progress-top">
-      <span id="today-text">Today · 0 / 10 min</span>
+      <span id="today-text">Today · 0 / 5 min</span>
       <span id="stage-text" class="stage-badge">Resting Bud</span>
     </div>
     <div class="bar" role="progressbar" aria-labelledby="today-text" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-bar">
@@ -93,28 +115,86 @@
     </div>
     <div class="progress-meta">
       <span id="session-text">This visit · 0:00</span>
-      <span id="streak-text">Streak · 0 days</span>
+      <span id="visits-text">Days visited · 1</span>
     </div>
-    <p id="goal-note" class="goal-note">Time on the pond counts toward your goal. Use Tend Lotus to log calm minutes away from the screen.</p>
+    <p id="goal-note" class="goal-note">No rush. Your lotus waits warmly, even if you take a break.</p>
   </div>
 
   <div class="actions">
     <button id="tend" type="button" class="primary">Tend Lotus (+1 min)</button>
-    <button id="complete" type="button">Complete Goal</button>
+    <button id="complete" type="button">Mark today complete</button>
   </div>
-  <button id="reset-today" type="button" class="link-btn">Reset today's progress</button>
+  <button id="reset-today" type="button" class="link-btn">Start today's progress again</button>
 </section>
 
-<section id="mixer-panel" class="panel mixer-panel" hidden aria-labelledby="mixer-title">
+<section id="sounds-panel" class="panel side-panel" hidden role="dialog" aria-modal="true" aria-labelledby="sounds-title">
   <div class="panel-head">
-    <h2 id="mixer-title">Sound Mixer</h2>
-    <button id="close-mixer" class="icon-btn" type="button" aria-label="Close mixer">×</button>
+    <div>
+      <h2 id="sounds-title">Sounds</h2>
+      <p class="panel-sub">Soft sounds are off until you turn them on. They fade in gently.</p>
+    </div>
+    <button id="close-sounds" class="icon-btn" type="button" aria-label="Close Sounds">×</button>
   </div>
-  <p class="panel-sub" id="mixer-hint">Turn on Sound to hear the pond.</p>
-  <label class="slider"><span>Warm pad</span><input type="range" id="vol-pad" min="0" max="100" value="45"></label>
-  <label class="slider"><span>Rain &amp; brook</span><input type="range" id="vol-water" min="0" max="100" value="35"></label>
-  <label class="slider"><span>Wind chimes</span><input type="range" id="vol-chime" min="0" max="100" value="30"></label>
+  <div class="sound-row">
+    <button id="sound-toggle" type="button" class="primary" aria-pressed="false">Turn sounds on</button>
+    <button id="quiet-all" type="button">Quiet All</button>
+  </div>
+  <p id="sound-status" class="status-line" aria-live="polite">Sounds are off.</p>
+  <label class="slider"><span>Warm pad</span><input type="range" id="vol-pad" min="0" max="100" value="40" aria-label="Warm pad volume"></label>
+  <label class="slider"><span>Soft rain</span><input type="range" id="vol-water" min="0" max="100" value="30" aria-label="Soft rain volume"></label>
+  <label class="slider"><span>Wind chimes</span><input type="range" id="vol-chime" min="0" max="100" value="20" aria-label="Wind chimes volume"></label>
 </section>
+
+<section id="comfort-panel" class="panel side-panel comfort-panel" hidden role="dialog" aria-modal="true" aria-labelledby="comfort-title">
+  <div class="panel-head">
+    <div>
+      <h2 id="comfort-title">Comfort</h2>
+      <p class="panel-sub">Make the pond feel right for you. Your choices are remembered.</p>
+    </div>
+    <button id="close-comfort" class="icon-btn" type="button" aria-label="Close Comfort">×</button>
+  </div>
+
+  <fieldset class="setting">
+    <legend>Motion</legend>
+    <p class="setting-help">How much the water, light and petals move.</p>
+    <div class="seg" role="radiogroup" aria-label="Motion">
+      <button type="button" role="radio" data-motion="still" aria-checked="false">Still<span>No movement</span></button>
+      <button type="button" role="radio" data-motion="gentle" aria-checked="true">Gentle<span>Very slow</span></button>
+      <button type="button" role="radio" data-motion="flowing" aria-checked="false">Flowing<span>A little livelier</span></button>
+    </div>
+  </fieldset>
+
+  <fieldset class="setting">
+    <legend>Colours</legend>
+    <p class="setting-help">Pick a calm colour theme with soft glare.</p>
+    <div class="seg" role="radiogroup" aria-label="Colours">
+      <button type="button" role="radio" data-theme="mist" aria-checked="true">Soft Mist<span>Calm dark sage</span></button>
+      <button type="button" role="radio" data-theme="paper" aria-checked="false">Warm Paper<span>Soft light cream</span></button>
+      <button type="button" role="radio" data-theme="contrast" aria-checked="false">Clear Contrast<span>Stronger contrast</span></button>
+    </div>
+  </fieldset>
+
+  <fieldset class="setting">
+    <legend>Text</legend>
+    <p class="setting-help">Extra Spacious makes text larger with more room between lines.</p>
+    <div class="seg two" role="radiogroup" aria-label="Text">
+      <button type="button" role="radio" data-text="standard" aria-checked="true">Standard<span>Default size</span></button>
+      <button type="button" role="radio" data-text="spacious" aria-checked="false">Extra Spacious<span>Larger, more space</span></button>
+    </div>
+  </fieldset>
+
+  <fieldset class="setting">
+    <legend>Screen</legend>
+    <button id="fullscreen" type="button" class="wide-btn">Full screen</button>
+  </fieldset>
+
+  <p id="comfort-status" class="status-line" aria-live="polite"></p>
+</section>
+
+<p id="welcome" class="welcome" hidden>
+  <span>Tap the water for soft ripples. Open <strong>My Lotus</strong> to set a gentle goal, or press <strong>Breathe</strong>.</span>
+  <button id="welcome-close" type="button" aria-label="Dismiss this hint">×</button>
+</p>
 
 <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
 

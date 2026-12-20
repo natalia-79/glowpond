@@ -1,108 +1,11 @@
-/* GlowPond — cozy lotus sanctuary
- * Painterly canvas pond, personal lotus with a daily goal ring,
- * guided breathing, warm ambient sound, and scene / time-of-day moods. */
-(() => {
-  'use strict';
-
-  const $ = (id) => document.getElementById(id);
-  const canvas = $('pond');
-  const ctx = canvas.getContext('2d');
-  const videoEl = $('bg-video');
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  /* ------------------------------------------------------------------ */
-  /* Storage                                                             */
-  /* ------------------------------------------------------------------ */
-  const KEY = 'glowpond-lotus-v2';
-  const SCENES = [
-    { id: 'painterly', label: 'Painterly Pond (No Video)', video: null, tod: null },
-    { id: 'video-1', label: 'Lily Pond Video', video: 0, tod: null },
-    { id: 'video-2', label: 'Quiet Water Video', video: 1, tod: null },
-    { id: 'video-3', label: 'Lotus Pond Video', video: 2, tod: null },
-    { id: 'dawn', label: 'Dawn', video: null, tod: 'dawn' },
-    { id: 'afternoon', label: 'Afternoon', video: null, tod: 'afternoon' },
-    { id: 'dusk', label: 'Dusk', video: null, tod: 'dusk' },
-    { id: 'moonlit', label: 'Moonlit', video: null, tod: 'moonlit' }
-  ];
-  const POND_VIDEOS = [
-    'https://cdn.pixabay.com/video/2024/01/27/198261-907094569_large.mp4',
-    'https://cdn.pixabay.com/video/2020/05/01/37772-414754787_large.mp4',
-    'https://cdn.pixabay.com/video/2024/09/05/229993-907094569_large.mp4'
-  ];
-  const STAGES = ['Resting Bud', 'Awakening', 'Unfurling', 'Blooming', 'Full Bloom', 'Radiant'];
-  const TARGETS = [5, 10, 15, 20, 30];
-
-  function localDate(d = new Date()) {
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return y + '-' + m + '-' + day;
-  }
-  function shiftDate(iso, days) {
-    const [y, m, d] = iso.split('-').map(Number);
-    const dt = new Date(y, m - 1, d + days);
-    return localDate(dt);
-  }
-
-  const defaults = () => ({
-    intention: '',
-    target: 10,
-    day: localDate(),
-    todayMs: 0,
-    completedDay: null,
-    streak: 0,
-    scene: 0,
-    welcomed: false,
-    volumes: { pad: 45, water: 35, chime: 30 }
-  });
-
-  function loadState() {
-    const s = defaults();
-    try {
-      const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
-      if (raw && typeof raw === 'object') {
-        Object.assign(s, raw);
-        s.volumes = Object.assign({ pad: 45, water: 35, chime: 30 }, raw.volumes || {});
-      } else {
-        // carry over time from the earlier version of the pond, if any
-        const legacy = parseFloat(localStorage.getItem('glowpond-minutes') || '0');
-        if (legacy > 0) s.todayMs = Math.min(legacy, 240) * 60000;
-      }
-    } catch (e) { /* ignore unreadable storage */ }
-    if (!TARGETS.includes(Number(s.target))) s.target = 10;
-    s.target = Number(s.target);
-    s.intention = String(s.intention || '').slice(0, 40);
-    s.todayMs = Math.max(0, Number(s.todayMs) || 0);
-    s.streak = Math.max(0, Math.floor(Number(s.streak) || 0));
-    s.scene = Math.min(SCENES.length - 1, Math.max(0, Math.floor(Number(s.scene) || 0)));
-    return s;
-  }
-
-  const state = loadState();
-
-  function saveState() {
-    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* storage may be unavailable */ }
-  }
-
-  /* Daily rollover: a new local day starts today's minutes fresh.
-     The streak survives only if the goal was reached yesterday. */
-  function rollover() {
-    const today = localDate();
-    if (state.day === today) return false;
-    const yesterday = shiftDate(today, -1);
-    if (state.completedDay !== yesterday && state.completedDay !== today) state.streak = 0;
-    state.day = today;
-    state.todayMs = 0;
-    celebratedToday = state.completedDay === today;
-    saveState();
-    updateUI();
-    return true;
+[... earlier output omitted: 100 lines, 4113 characters dropped from the start ...]
   }
 
   /* ------------------------------------------------------------------ */
   /* Goal logic                                                          */
   /* ------------------------------------------------------------------ */
   let celebratedToday = false;
+  let sessionMs = 0;
   const targetMs = () => state.target * 60000;
   const progress = () => Math.min(1, state.todayMs / targetMs());
   function stageIndex() {
@@ -116,37 +19,35 @@
   }
   const fmtMin = (ms) => String(Math.floor(ms / 60000 + 1e-6));
 
-  function addCalm(ms) {
-    rollover();
-    state.todayMs = Math.min(state.todayMs + ms, 24 * 3600000);
-    checkCompletion();
-  }
-
   function checkCompletion() {
     if (progress() >= 1 && state.completedDay !== state.day) {
-      const yesterday = shiftDate(state.day, -1);
-      state.streak = state.completedDay === yesterday ? state.streak + 1 : 1;
       state.completedDay = state.day;
       celebrate();
     }
     saveState();
     updateUI();
   }
+  function addCalm(ms) {
+    rollover();
+    state.todayMs = Math.min(state.todayMs + ms, 24 * 3600000);
+    checkCompletion();
+  }
 
   /* ------------------------------------------------------------------ */
-  /* UI                                                                  */
+  /* Elements                                                            */
   /* ------------------------------------------------------------------ */
   const els = {
     pill: $('lotus-pill'), pillText: $('pill-text'),
-    goal: $('goal-panel'), mixer: $('mixer-panel'),
+    goal: $('goal-panel'), sounds: $('sounds-panel'), comfort: $('comfort-panel'), scrim: $('scrim'),
     intention: $('intention'), today: $('today-text'), stage: $('stage-text'),
     bar: $('progress-bar'), fill: $('progress-fill'),
-    session: $('session-text'), streak: $('streak-text'), note: $('goal-note'),
+    session: $('session-text'), visits: $('visits-text'), note: $('goal-note'),
     breathCue: $('breath-cue'), breathLabel: $('breath-label'), breathCount: $('breath-count'),
+    breathFill: $('breath-fill'), breathPattern: $('breath-pattern'),
     welcome: $('welcome'), toast: $('toast'), sceneLabel: $('scene-label')
   };
 
-  let sessionMs = 0;
+  let pendingTarget = state.target;
 
   function updateUI() {
     const p = progress();
@@ -162,64 +63,81 @@
     els.bar.setAttribute('aria-valuenow', String(pct));
     const s = Math.floor(sessionMs / 1000);
     els.session.textContent = 'This visit · ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-    els.streak.textContent = 'Streak · ' + state.streak + (state.streak === 1 ? ' day' : ' days');
+    els.visits.textContent = 'Days visited · ' + state.daysVisited;
     els.note.textContent = p >= 1
-      ? 'Your lotus is radiant. Today\u2019s goal is complete, lovely work.'
-      : 'Time on the pond counts toward your goal. Use Tend Lotus to log calm minutes away from the screen.';
-    document.querySelectorAll('.target').forEach((b) => {
-      b.setAttribute('aria-checked', String(Number(b.dataset.target) === pendingTarget));
-    });
+      ? 'Your lotus is radiant today. Well done for making time for yourself.'
+      : 'No rush. Your lotus waits warmly, even if you take a break.';
+    document.querySelectorAll('.target').forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.target) === pendingTarget)));
     document.querySelectorAll('.chip').forEach((c) => {
-      c.classList.toggle('selected', c.dataset.intention === els.intention.value.trim());
+      const on = c.dataset.intention === els.intention.value.trim();
+      c.setAttribute('aria-pressed', String(on));
     });
   }
 
   let toastTimer = 0;
-  function toast(msg, ms = 3200) {
+  function toast(msg, ms = 3600) {
     els.toast.textContent = msg;
     els.toast.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { els.toast.hidden = true; }, ms);
   }
 
-  let pendingTarget = state.target;
+  /* ------------------------------------------------------------------ */
+  /* Panels: one at a time                                               */
+  /* ------------------------------------------------------------------ */
+  const panels = {
+    goal: { el: els.goal, buttons: ['my-lotus', 'lotus-pill'] },
+    sounds: { el: els.sounds, buttons: ['sounds'] },
+    comfort: { el: els.comfort, buttons: ['comfort'] }
+  };
+  let openPanel = null;
+  let lastFocus = null;
 
-  function syncPanelState() {
-    document.body.classList.toggle('goal-open', !els.goal.hidden);
+  function setExpanded(name, on) {
+    panels[name].buttons.forEach((id) => $(id).setAttribute('aria-expanded', String(on)));
   }
 
-  function openGoal() {
-    closeMixer();
-    pendingTarget = state.target;
-    els.intention.value = state.intention;
-    els.goal.hidden = false;
-    $('my-lotus').classList.add('active');
-    updateUI();
+  function closePanels(restoreFocus = true) {
+    if (!openPanel) return;
+    const prev = openPanel;
+    panels[prev].el.hidden = true;
+    setExpanded(prev, false);
+    openPanel = null;
+    els.scrim.hidden = true;
+    document.body.classList.remove('panel-open');
+    if (restoreFocus && lastFocus && document.contains(lastFocus)) lastFocus.focus({ preventScroll: true });
+  }
+
+  function showPanel(name) {
+    if (openPanel === name) { closePanels(); return; }
+    lastFocus = document.activeElement;
+    closePanels(false);
+    panels[name].el.hidden = false;
+    panels[name].el.scrollTop = 0;
+    setExpanded(name, true);
+    openPanel = name;
+    els.scrim.hidden = false;
+    document.body.classList.add('panel-open');
     dismissWelcome();
-    setTimeout(() => { if (window.innerWidth > 520) els.intention.focus({ preventScroll: true }); }, 50);
-    syncPanelState();
+    const closeBtn = panels[name].el.querySelector('.icon-btn');
+    if (closeBtn) setTimeout(() => closeBtn.focus({ preventScroll: true }), 30);
   }
-  function closeGoal() {
-    els.goal.hidden = true;
-    $('my-lotus').classList.remove('active');
-    syncPanelState();
-  }
-  function toggleGoal() { els.goal.hidden ? openGoal() : closeGoal(); }
 
-  function openMixer() {
-    closeGoal();
-    els.mixer.hidden = false;
-    $('mixer').setAttribute('aria-expanded', 'true');
-    $('mixer').classList.add('active');
-    dismissWelcome();
-    syncPanelState();
-  }
-  function closeMixer() {
-    els.mixer.hidden = true;
-    $('mixer').setAttribute('aria-expanded', 'false');
-    $('mixer').classList.remove('active');
-    syncPanelState();
-  }
+  els.scrim.addEventListener('click', () => closePanels());
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (openPanel) closePanels();
+      else dismissWelcome();
+    }
+    // keep keyboard focus inside the open panel
+    if (e.key === 'Tab' && openPanel) {
+      const f = panels[openPanel].el.querySelectorAll('button, input, [href], [tabindex]:not([tabindex="-1"])');
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  });
 
   let welcomeGone = false;
   function dismissWelcome() {
@@ -234,71 +152,79 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* Comfort settings                                                    */
+  /* ------------------------------------------------------------------ */
+  const THEME_COLORS = { mist: '#1c2b29', paper: '#e9e2d3', contrast: '#070d0c' };
+  function applyComfort(announce) {
+    root.dataset.motion = comfort.motion;
+    root.dataset.theme = comfort.theme;
+    root.dataset.text = comfort.text;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', THEME_COLORS[comfort.theme]);
+    document.querySelectorAll('[data-motion]').forEach((b) => { if (b !== root) b.setAttribute('aria-checked', String(b.dataset.motion === comfort.motion)); });
+    document.querySelectorAll('button[data-theme]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.theme === comfort.theme)));
+    document.querySelectorAll('button[data-text]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.text === comfort.text)));
+    if (announce) {
+      const motionName = { still: 'Still', gentle: 'Gentle', flowing: 'Flowing' }[comfort.motion];
+      const themeName = { mist: 'Soft Mist', paper: 'Warm Paper', contrast: 'Clear Contrast' }[comfort.theme];
+      const textName = { standard: 'Standard', spacious: 'Extra Spacious' }[comfort.text];
+      $('comfort-status').textContent = 'Saved: ' + motionName + ' motion · ' + themeName + ' colours · ' + textName + ' text.';
+    }
+  }
+
+  document.querySelectorAll('button[data-motion]').forEach((b) => b.addEventListener('click', () => {
+    comfort.motion = b.dataset.motion; saveComfort(); applyComfort(true);
+  }));
+  document.querySelectorAll('button[data-theme]').forEach((b) => b.addEventListener('click', () => {
+    comfort.theme = b.dataset.theme; saveComfort(); applyComfort(true);
+  }));
+  document.querySelectorAll('button[data-text]').forEach((b) => b.addEventListener('click', () => {
+    comfort.text = b.dataset.text; saveComfort(); applyComfort(true);
+  }));
+  motionQuery.addEventListener?.('change', (e) => {
+    if (e.matches && !readJSON(COMFORT_KEY)) { comfort.motion = 'still'; applyComfort(false); }
+  });
+
+  /* ------------------------------------------------------------------ */
   /* Scenes                                                              */
   /* ------------------------------------------------------------------ */
-  let videoWanted = false;
   function applyScene(showLabel) {
-    const sc = SCENES[state.scene];
-    document.body.classList.toggle('scene-painterly', sc.video === null);
-    if (sc.video !== null) {
-      videoWanted = true;
-      const src = POND_VIDEOS[sc.video];
-      if (videoEl.getAttribute('src') !== src) {
-        document.body.classList.remove('video-ready');
-        videoEl.setAttribute('src', src);
-        videoEl.load();
-      }
-      videoEl.play().catch(() => {});
-    } else {
-      videoWanted = false;
-      videoEl.pause();
-      document.body.classList.remove('video-ready');
-    }
     if (showLabel) {
-      els.sceneLabel.textContent = sc.label;
+      const sc = SCENES.find((x) => x.id === state.scene);
+      els.sceneLabel.textContent = 'Scene: ' + sc.label;
       els.sceneLabel.hidden = false;
       clearTimeout(applyScene.t);
-      applyScene.t = setTimeout(() => { els.sceneLabel.hidden = true; }, 1800);
+      applyScene.t = setTimeout(() => { els.sceneLabel.hidden = true; }, 2000);
     }
   }
-  videoEl.addEventListener('playing', () => { if (videoWanted) document.body.classList.add('video-ready'); });
-  videoEl.addEventListener('error', () => { document.body.classList.remove('video-ready'); });
-
-  function clockMood() {
-    const h = new Date().getHours();
-    if (h >= 5 && h < 9) return 'dawn';
-    if (h >= 9 && h < 17) return 'afternoon';
-    if (h >= 17 && h < 20) return 'dusk';
-    return 'moonlit';
-  }
-  function currentMood() {
-    return SCENES[state.scene].tod || clockMood();
-  }
+  $('scene').addEventListener('click', () => {
+    const i = SCENES.findIndex((x) => x.id === state.scene);
+    state.scene = SCENES[(i + 1) % SCENES.length].id;
+    saveState();
+    applyScene(true);
+    dismissWelcome();
+  });
 
   /* ------------------------------------------------------------------ */
-  /* Canvas scene                                                        */
+  /* Canvas                                                              */
   /* ------------------------------------------------------------------ */
-  let W = 0, H = 0, DPR = 1;
+  let W = 0, H = 0;
   const rnd = (a, b) => a + Math.random() * (b - a);
 
-  // Fixed layout in normalized coordinates so the pond feels composed.
   const PADS = [
-    { x: 0.16, y: 0.62, r: 0.13, rot: 0.5, tone: 0 },
-    { x: 0.84, y: 0.58, r: 0.15, rot: 2.4, tone: 1 },
-    { x: 0.30, y: 0.84, r: 0.17, rot: 1.2, tone: 1 },
-    { x: 0.72, y: 0.86, r: 0.16, rot: 4.0, tone: 0 },
-    { x: 0.50, y: 0.70, r: 0.20, rot: 5.3, tone: 0 },
-    { x: 0.08, y: 0.90, r: 0.12, rot: 3.3, tone: 1 },
-    { x: 0.93, y: 0.80, r: 0.12, rot: 0.9, tone: 0 },
-    { x: 0.40, y: 0.50, r: 0.09, rot: 2.0, tone: 1 },
-    { x: 0.63, y: 0.48, r: 0.08, rot: 4.6, tone: 0 }
+    { x: 0.15, y: 0.64, r: 0.12, rot: 0.5, tone: 0 },
+    { x: 0.85, y: 0.60, r: 0.13, rot: 2.4, tone: 1 },
+    { x: 0.29, y: 0.86, r: 0.15, rot: 1.2, tone: 1 },
+    { x: 0.73, y: 0.87, r: 0.15, rot: 4.0, tone: 0 },
+    { x: 0.50, y: 0.72, r: 0.19, rot: 5.3, tone: 0 },
+    { x: 0.07, y: 0.91, r: 0.11, rot: 3.3, tone: 1 },
+    { x: 0.94, y: 0.82, r: 0.11, rot: 0.9, tone: 0 }
   ];
   const FRIENDS = [
-    { x: 0.17, y: 0.58, s: 0.55, hue: 0, phase: 0.4 },
-    { x: 0.83, y: 0.55, s: 0.62, hue: 1, phase: 2.1 },
-    { x: 0.31, y: 0.80, s: 0.72, hue: 1, phase: 3.7 },
-    { x: 0.71, y: 0.82, s: 0.68, hue: 0, phase: 5.0 },
-    { x: 0.07, y: 0.86, s: 0.45, hue: 0, phase: 1.3 }
+    { x: 0.16, y: 0.60, s: 0.5, hue: 0, phase: 0.4 },
+    { x: 0.84, y: 0.57, s: 0.55, hue: 1, phase: 2.1 },
+    { x: 0.30, y: 0.82, s: 0.64, hue: 1, phase: 3.7 },
+    { x: 0.72, y: 0.83, s: 0.6, hue: 0, phase: 5.0 }
   ];
   const personal = { x: 0.5, y: 0.66 };
 
@@ -306,110 +232,128 @@
   let ripples = [];
   let sparks = [];
 
+  const PALETTES = {
+    mist: {
+      mist:    { top: '#2a3b39', mid: '#233331', bot: '#1a2826', light: 'rgba(226, 222, 206, 0.12)', lp: [0.5, 0.12] },
+      dawn:    { top: '#333f3c', mid: '#293634', bot: '#1d2a28', light: 'rgba(244, 206, 178, 0.16)', lp: [0.28, 0.14] },
+      dusk:    { top: '#313836', mid: '#28312f', bot: '#1b2523', light: 'rgba(232, 184, 138, 0.15)', lp: [0.72, 0.14] },
+      moonlit: { top: '#22302f', mid: '#1c2927', bot: '#141f1e', light: 'rgba(196, 212, 210, 0.10)', lp: [0.7, 0.12] },
+      pad: [['#3f6354', '#345446', '#2b463b'], ['#3a5c4e', '#304e41', '#284237']],
+      padEdge: 'rgba(226, 222, 206, 0.10)', vein: 'rgba(210, 224, 208, 0.08)', shadow: 'rgba(6, 12, 11, 0.18)',
+      outer: ['#e3b3ad', '#f6e6dc'], outer2: ['#dcaeA8', '#f1dcd2'], mid: ['#d9a09c', '#f3ddd5'], inner: ['#e8bcb5', '#fbf1e8'],
+      centre: ['#f4dcA6', '#dcb16e'], stamen: 'rgba(236, 203, 146, 0.75)', halo: 'rgba(236, 206, 156, ',
+      ring: 'rgba(236, 228, 216, 0.18)', ringA: '#ecc3bd', ringB: '#e6c592', tip: '#fbf1e0', label: 'rgba(240, 232, 220, 0.8)',
+      ripple: 'rgba(232, 222, 202, ', firefly: 'rgba(246, 222, 170, ', vignette: 'rgba(10, 16, 15, 0.32)', bands: 'rgba(214, 224, 214, '
+    },
+    paper: {
+      mist:    { top: '#e6e2d4', mid: '#d9dfd2', bot: '#c9d4c7', light: 'rgba(255, 250, 238, 0.55)', lp: [0.5, 0.1] },
+      dawn:    { top: '#ece1d3', mid: '#dde0d2', bot: '#cad4c6', light: 'rgba(255, 236, 214, 0.6)', lp: [0.28, 0.12] },
+      dusk:    { top: '#e7dccc', mid: '#d8dccd', bot: '#c4cfc1', light: 'rgba(250, 222, 190, 0.5)', lp: [0.72, 0.12] },
+      moonlit: { top: '#dcdfd8', mid: '#d0d8d0', bot: '#c0ccc4', light: 'rgba(246, 248, 244, 0.5)', lp: [0.7, 0.1] },
+      pad: [['#8fae97', '#7d9d87', '#6d8d78'], ['#88a792', '#779783', '#688874']],
+      padEdge: 'rgba(70, 92, 78, 0.18)', vein: 'rgba(60, 84, 70, 0.10)', shadow: 'rgba(70, 80, 66, 0.12)',
+      outer: ['#e2a9a4', '#fbf1e8'], outer2: ['#dca39e', '#f6e7dd'], mid: ['#d8999a', '#f7e3da'], inner: ['#e6b1aa', '#fdf5ec'],
+      centre: ['#f2d59a', '#d6a862'], stamen: 'rgba(190, 146, 80, 0.7)', halo: 'rgba(255, 246, 226, ',
+      ring: 'rgba(70, 90, 78, 0.22)', ringA: '#c98a88', ringB: '#b58c4e', tip: '#fff8ea', label: 'rgba(47, 58, 52, 0.82)',
+      ripple: 'rgba(90, 110, 96, ', firefly: 'rgba(255, 244, 214, ', vignette: 'rgba(120, 116, 96, 0.12)', bands: 'rgba(255, 252, 244, '
+    },
+    contrast: {
+      mist:    { top: '#14201f', mid: '#0f1918', bot: '#080f0e', light: 'rgba(226, 222, 206, 0.10)', lp: [0.5, 0.12] },
+      dawn:    { top: '#1a2422', mid: '#121b1a', bot: '#090f0e', light: 'rgba(244, 206, 178, 0.12)', lp: [0.28, 0.14] },
+      dusk:    { top: '#1a1f1e', mid: '#121817', bot: '#080d0c', light: 'rgba(232, 184, 138, 0.12)', lp: [0.72, 0.14] },
+      moonlit: { top: '#101918', mid: '#0c1312', bot: '#060a0a', light: 'rgba(196, 212, 210, 0.09)', lp: [0.7, 0.12] },
+      pad: [['#345446', '#2a463a', '#21382e'], ['#304e41', '#274237', '#1f352c']],
+      padEdge: 'rgba(255, 255, 255, 0.16)', vein: 'rgba(220, 234, 220, 0.10)', shadow: 'rgba(0, 0, 0, 0.3)',
+      outer: ['#e8b4ae', '#fdf1e8'], outer2: ['#e0aaa5', '#f8e6dc'], mid: ['#e0a3a0', '#f8e2da'], inner: ['#edc0b9', '#fff6ee'],
+      centre: ['#f8e0a8', '#e2b46c'], stamen: 'rgba(255, 224, 160, 0.85)', halo: 'rgba(255, 222, 160, ',
+      ring: 'rgba(255, 255, 255, 0.3)', ringA: '#ffd1cb', ringB: '#ffd98a', tip: '#ffffff', label: 'rgba(255, 255, 255, 0.92)',
+      ripple: 'rgba(255, 246, 226, ', firefly: 'rgba(255, 232, 180, ', vignette: 'rgba(0, 0, 0, 0.4)', bands: 'rgba(220, 230, 220, '
+    }
+  };
+  const pal = () => PALETTES[comfort.theme] || PALETTES.mist;
+
   function resize() {
-    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     W = window.innerWidth;
     H = window.innerHeight;
-    canvas.width = Math.floor(W * DPR);
-    canvas.height = Math.floor(H * DPR);
+    canvas.width = Math.floor(W * dpr);
+    canvas.height = Math.floor(H * dpr);
     canvas.style.width = W + 'px';
     canvas.style.height = H + 'px';
-    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     personal.y = W < 600 ? 0.62 : 0.66;
     if (!fireflies.length) {
-      const n = Math.round(Math.min(46, Math.max(18, W / 34)));
+      // few, slow, softly glowing motes
+      const n = Math.round(Math.min(16, Math.max(8, W / 110)));
       fireflies = Array.from({ length: n }, () => ({
-        x: Math.random() * W, y: rnd(H * 0.15, H),
-        vx: rnd(-0.12, 0.12), vy: rnd(-0.18, -0.03),
-        r: rnd(1.1, 2.6), ph: Math.random() * Math.PI * 2, sp: rnd(0.6, 1.6)
+        x: Math.random() * W, y: rnd(H * 0.18, H * 0.98),
+        vx: rnd(-0.025, 0.025), vy: rnd(-0.035, -0.008),
+        r: rnd(1.2, 2.2), ph: Math.random() * Math.PI * 2, sp: rnd(0.12, 0.28)
       }));
     }
   }
   window.addEventListener('resize', resize);
 
-  const MOODS = {
-    dawn:      { top: '#2a3a3c', mid: '#22332f', bot: '#142320', glow: 'rgba(255, 206, 170, 0.22)', tint: 'rgba(255, 190, 160, 0.07)', glowPos: [0.25, 0.18] },
-    afternoon: { top: '#27403a', mid: '#1f3631', bot: '#132421', glow: 'rgba(255, 232, 180, 0.20)', tint: 'rgba(255, 236, 190, 0.04)', glowPos: [0.5, 0.1] },
-    dusk:      { top: '#2b3431', mid: '#21312d', bot: '#111e1c', glow: 'rgba(243, 180, 120, 0.26)', tint: 'rgba(243, 170, 110, 0.08)', glowPos: [0.75, 0.2] },
-    moonlit:   { top: '#172a2c', mid: '#142523', bot: '#0c1716', glow: 'rgba(200, 220, 215, 0.14)', tint: 'rgba(150, 180, 190, 0.06)', glowPos: [0.7, 0.15] }
-  };
+  const motionScale = () => (comfort.motion === 'still' ? 0 : comfort.motion === 'flowing' ? 1.8 : 1);
 
-  function drawWater(t, videoVisible) {
-    const m = MOODS[currentMood()];
-    if (!videoVisible) {
-      const g = ctx.createLinearGradient(0, 0, 0, H);
-      g.addColorStop(0, m.top);
-      g.addColorStop(0.45, m.mid);
-      g.addColorStop(1, m.bot);
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
+  function drawWater(t) {
+    const P = pal();
+    const m = P[state.scene] || P.mist;
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, m.top);
+    g.addColorStop(0.5, m.mid);
+    g.addColorStop(1, m.bot);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
 
-      // soft sky glow / lantern light
-      const lg = ctx.createRadialGradient(W * m.glowPos[0], H * m.glowPos[1], 0, W * m.glowPos[0], H * m.glowPos[1], Math.max(W, H) * 0.7);
-      lg.addColorStop(0, m.glow);
-      lg.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = lg;
-      ctx.fillRect(0, 0, W, H);
+    // very gentle diffuse light
+    const lg = ctx.createRadialGradient(W * m.lp[0], H * m.lp[1], 0, W * m.lp[0], H * m.lp[1], Math.max(W, H) * 0.85);
+    lg.addColorStop(0, m.light);
+    lg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = lg;
+    ctx.fillRect(0, 0, W, H);
 
-      // painterly water bands
-      ctx.save();
-      ctx.globalAlpha = 0.07;
-      for (let i = 0; i < 9; i++) {
-        const y = H * (0.3 + i * 0.08);
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        for (let x = 0; x <= W; x += 24) {
-          ctx.lineTo(x, y + Math.sin(x * 0.008 + t * 0.00025 + i) * 6 + Math.sin(x * 0.021 - t * 0.0004 + i * 2) * 2);
-        }
-        ctx.lineWidth = 10 + (i % 3) * 6;
-        ctx.strokeStyle = i % 2 ? '#f3ca8c' : '#9fc2ad';
-        ctx.stroke();
-      }
-      ctx.restore();
-
-      // distant mist along the horizon
-      const mist = ctx.createLinearGradient(0, H * 0.18, 0, H * 0.42);
-      mist.addColorStop(0, 'rgba(220, 230, 215, 0)');
-      mist.addColorStop(0.5, 'rgba(220, 230, 215, 0.07)');
-      mist.addColorStop(1, 'rgba(220, 230, 215, 0)');
-      ctx.fillStyle = mist;
-      ctx.fillRect(0, H * 0.18, W, H * 0.24);
-    } else {
-      // warm wash over the video so it sits inside the cozy palette
-      ctx.fillStyle = 'rgba(16, 29, 27, 0.42)';
-      ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = m.tint;
-      ctx.fillRect(0, 0, W, H);
+    // faint, slow water bands
+    ctx.save();
+    ctx.globalAlpha = 0.035;
+    ctx.strokeStyle = P.bands.replace(/[\d.]+\)$/, '1)');
+    for (let i = 0; i < 6; i++) {
+      const y = H * (0.34 + i * 0.11);
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      for (let x = 0; x <= W; x += 32) ctx.lineTo(x, y + Math.sin(x * 0.006 + t * 0.00006 + i) * 5);
+      ctx.lineWidth = 14;
+      ctx.stroke();
     }
+    ctx.restore();
   }
 
-  function drawVignette(videoVisible) {
-    const v = ctx.createRadialGradient(W / 2, H * 0.55, Math.min(W, H) * 0.35, W / 2, H * 0.55, Math.max(W, H) * 0.8);
+  function drawVignette() {
+    const P = pal();
+    const v = ctx.createRadialGradient(W / 2, H * 0.55, Math.min(W, H) * 0.42, W / 2, H * 0.55, Math.max(W, H) * 0.85);
     v.addColorStop(0, 'rgba(0,0,0,0)');
-    v.addColorStop(1, videoVisible ? 'rgba(8, 16, 14, 0.55)' : 'rgba(6, 12, 11, 0.5)');
+    v.addColorStop(1, P.vignette);
     ctx.fillStyle = v;
     ctx.fillRect(0, 0, W, H);
-    if (!videoVisible && currentMood() !== 'afternoon') {
-      ctx.fillStyle = MOODS[currentMood()].tint;
-      ctx.fillRect(0, 0, W, H);
-    }
   }
 
   function drawPad(p, t, i) {
+    const P = pal();
     const base = Math.min(W, H * 1.2);
     const r = p.r * base * (W < 600 ? 1.25 : 1);
-    const sway = Math.sin(t * 0.0004 + i * 1.7) * 0.05;
-    const x = p.x * W + Math.sin(t * 0.0003 + i) * 3;
-    const y = p.y * H + Math.cos(t * 0.00035 + i * 2) * 2;
+    const ms = motionScale();
+    const sway = Math.sin(t * 0.00012 * ms + i * 1.7) * 0.035;
+    const x = p.x * W + Math.sin(t * 0.00008 * ms + i) * 2;
+    const y = p.y * H + Math.cos(t * 0.00009 * ms + i * 2) * 1.5;
     ctx.save();
+    ctx.globalAlpha = 0.9;
     ctx.translate(x, y);
     ctx.rotate(p.rot + sway);
-    ctx.scale(1, 0.62); // perspective: pond seen from a low angle
+    ctx.scale(1, 0.62);
 
-    // soft shadow on the water
     ctx.beginPath();
-    ctx.ellipse(4, 8, r * 1.02, r * 1.02, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(4, 10, 9, 0.28)';
+    ctx.ellipse(3, 6, r * 1.02, r * 1.02, 0, 0, Math.PI * 2);
+    ctx.fillStyle = P.shadow;
     ctx.fill();
 
     const notch = 0.42;
@@ -417,35 +361,30 @@
     ctx.moveTo(0, 0);
     ctx.arc(0, 0, r, notch / 2, Math.PI * 2 - notch / 2);
     ctx.closePath();
+    const tones = P.pad[p.tone];
     const g = ctx.createRadialGradient(-r * 0.25, -r * 0.25, r * 0.1, 0, 0, r);
-    if (p.tone === 0) { g.addColorStop(0, '#4a7561'); g.addColorStop(0.7, '#345646'); g.addColorStop(1, '#274236'); }
-    else { g.addColorStop(0, '#426a58'); g.addColorStop(0.7, '#2f4f41'); g.addColorStop(1, '#233c31'); }
+    g.addColorStop(0, tones[0]);
+    g.addColorStop(0.7, tones[1]);
+    g.addColorStop(1, tones[2]);
     ctx.fillStyle = g;
     ctx.fill();
-    ctx.lineWidth = 1.2;
-    ctx.strokeStyle = 'rgba(243, 202, 140, 0.16)';
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = P.padEdge;
     ctx.stroke();
 
-    // veins
-    ctx.strokeStyle = 'rgba(200, 222, 196, 0.13)';
+    ctx.strokeStyle = P.vein;
     ctx.lineWidth = 1;
-    for (let k = 0; k < 11; k++) {
-      const a = notch / 2 + 0.15 + (k / 10) * (Math.PI * 2 - notch - 0.3);
+    for (let k = 0; k < 9; k++) {
+      const a = notch / 2 + 0.15 + (k / 8) * (Math.PI * 2 - notch - 0.3);
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.quadraticCurveTo(Math.cos(a + 0.08) * r * 0.5, Math.sin(a + 0.08) * r * 0.5, Math.cos(a) * r * 0.92, Math.sin(a) * r * 0.92);
       ctx.stroke();
     }
-    // dew highlight
-    ctx.beginPath();
-    ctx.ellipse(-r * 0.35, -r * 0.3, r * 0.22, r * 0.1, -0.6, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(253, 241, 232, 0.08)';
-    ctx.fill();
     ctx.restore();
   }
 
-  // A single petal drawn pointing up from the origin.
-  function petal(len, wid, fill, edge) {
+  function petal(len, wid, fill) {
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.bezierCurveTo(wid, -len * 0.28, wid * 0.92, -len * 0.78, 0, -len);
@@ -453,13 +392,7 @@
     ctx.closePath();
     ctx.fillStyle = fill;
     ctx.fill();
-    if (edge) {
-      ctx.strokeStyle = edge;
-      ctx.lineWidth = 0.8;
-      ctx.stroke();
-    }
   }
-
   function petalGradient(len, inner, outer) {
     const g = ctx.createLinearGradient(0, 0, 0, -len);
     g.addColorStop(0, inner);
@@ -467,73 +400,55 @@
     return g;
   }
 
-  /* open: 0 = closed bud, 1 = fully open. warmth: extra richness 0..1 */
   function drawBloom(x, y, size, open, opts) {
     const o = opts || {};
-    const tilt = 0.78; // slight top-down view
+    const P = pal();
     ctx.save();
     ctx.translate(x, y);
-    ctx.scale(1, tilt);
+    ctx.scale(1, 0.78);
 
-    // halo
-    const haloR = size * (o.personal ? 2.6 : 1.9);
+    const haloR = size * (o.personal ? 2.4 : 1.7);
     const halo = ctx.createRadialGradient(0, 0, size * 0.2, 0, 0, haloR);
-    const ha = o.personal ? 0.26 + 0.22 * (o.rich || 0) : 0.14;
-    halo.addColorStop(0, 'rgba(243, 202, 140, ' + ha + ')');
-    halo.addColorStop(0.45, 'rgba(245, 194, 190, ' + ha * 0.35 + ')');
-    halo.addColorStop(1, 'rgba(243, 202, 140, 0)');
+    const ha = o.personal ? 0.16 + 0.14 * (o.rich || 0) : 0.08;
+    halo.addColorStop(0, P.halo + ha + ')');
+    halo.addColorStop(1, P.halo + '0)');
     ctx.fillStyle = halo;
     ctx.beginPath();
     ctx.arc(0, 0, haloR, 0, Math.PI * 2);
     ctx.fill();
 
-    const spread = 0.35 + 0.65 * open;      // how far petals lean outward
-    const rich = o.rich || 0;
-    const hueShift = o.hue === 1;
-
-    // outer petals
-    const outerN = 8;
-    for (let i = 0; i < outerN; i++) {
+    const spread = 0.35 + 0.65 * open;
+    const outerCols = o.hue === 1 ? P.outer2 : P.outer;
+    for (let i = 0; i < 8; i++) {
       ctx.save();
-      ctx.rotate((i / outerN) * Math.PI * 2 + Math.PI / outerN);
+      ctx.rotate((i / 8) * Math.PI * 2 + Math.PI / 8);
       ctx.translate(0, -size * 0.05);
       const len = size * (0.62 + 0.42 * spread);
-      const wid = size * (0.2 + 0.1 * open);
-      const g = petalGradient(len, hueShift ? '#e9a7a6' : '#f0b3b0', hueShift ? '#f8d3cc' : '#fdf1e8');
-      petal(len, wid, g, 'rgba(214, 140, 140, 0.28)');
+      petal(len, size * (0.2 + 0.1 * open), petalGradient(len, outerCols[0], outerCols[1]));
       ctx.restore();
     }
-    // middle petals
-    const midN = 6;
-    for (let i = 0; i < midN; i++) {
+    for (let i = 0; i < 6; i++) {
       ctx.save();
-      ctx.rotate((i / midN) * Math.PI * 2);
-      const len = size * (0.5 + 0.3 * spread) * (0.55 + 0.45 * open + 0.0);
-      const wid = size * (0.17 + 0.08 * open);
-      const g = petalGradient(len, '#e69ca3', '#fbe3dc');
-      petal(len * (0.7 + 0.3 * open), wid, g, 'rgba(230, 156, 163, 0.3)');
+      ctx.rotate((i / 6) * Math.PI * 2);
+      const len = size * (0.5 + 0.3 * spread);
+      petal(len * (0.7 + 0.3 * open), size * (0.17 + 0.08 * open), petalGradient(len, P.mid[0], P.mid[1]));
       ctx.restore();
     }
-    // inner petals, more upright when closed
-    const inN = 5;
-    for (let i = 0; i < inN; i++) {
+    for (let i = 0; i < 5; i++) {
       ctx.save();
-      ctx.rotate((i / inN) * Math.PI * 2 + Math.PI / inN);
+      ctx.rotate((i / 5) * Math.PI * 2 + Math.PI / 5);
       const len = size * (0.36 + 0.22 * open);
-      const wid = size * (0.12 + 0.07 * open);
-      petal(len, wid, petalGradient(len, '#f1b9b4', '#fff6ee'), null);
+      petal(len, size * (0.12 + 0.07 * open), petalGradient(len, P.inner[0], P.inner[1]));
       ctx.restore();
     }
 
-    // centre and golden stamens
     const cr = size * (0.1 + 0.06 * open);
     if (open > 0.25) {
-      const stamenA = Math.min(1, (open - 0.25) / 0.5);
-      ctx.strokeStyle = 'rgba(243, 202, 140, ' + 0.85 * stamenA + ')';
+      const a0 = Math.min(1, (open - 0.25) / 0.5);
+      ctx.strokeStyle = P.stamen.replace(/[\d.]+\)$/, (m) => (parseFloat(m) * a0).toFixed(3) + ')');
       ctx.lineWidth = Math.max(0.8, size * 0.018);
-      const sn = 14;
-      for (let i = 0; i < sn; i++) {
-        const a = (i / sn) * Math.PI * 2;
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2;
         ctx.beginPath();
         ctx.moveTo(Math.cos(a) * cr * 0.6, Math.sin(a) * cr * 0.6);
         ctx.lineTo(Math.cos(a) * cr * 2.1 * open, Math.sin(a) * cr * 2.1 * open);
@@ -541,125 +456,114 @@
       }
     }
     const cg = ctx.createRadialGradient(-cr * 0.3, -cr * 0.3, 0, 0, 0, cr * 1.1);
-    cg.addColorStop(0, '#fbe3a6');
-    cg.addColorStop(1, '#e2b062');
+    cg.addColorStop(0, P.centre[0]);
+    cg.addColorStop(1, P.centre[1]);
     ctx.fillStyle = cg;
     ctx.beginPath();
     ctx.arc(0, 0, cr, 0, Math.PI * 2);
     ctx.fill();
-    if (rich > 0.8 && o.personal) {
-      ctx.fillStyle = 'rgba(255, 240, 200, ' + (rich - 0.8) * 1.5 + ')';
-      ctx.beginPath();
-      ctx.arc(0, 0, cr * 0.55, 0, Math.PI * 2);
-      ctx.fill();
-    }
     ctx.restore();
   }
 
-  function drawGoalRing(x, y, size, t) {
+  function drawGoalRing(x, y, size) {
+    const P = pal();
     const R = size * 1.75;
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(1, 0.78);
-    // track
     ctx.beginPath();
     ctx.arc(0, 0, R, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(253, 241, 232, 0.16)';
+    ctx.strokeStyle = P.ring;
     ctx.lineWidth = 4;
     ctx.stroke();
-    // progress
     const p = ringShown;
     if (p > 0.002) {
       ctx.beginPath();
       ctx.arc(0, 0, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p);
       const g = ctx.createLinearGradient(-R, -R, R, R);
-      g.addColorStop(0, '#f5c2be');
-      g.addColorStop(1, '#f3ca8c');
+      g.addColorStop(0, P.ringA);
+      g.addColorStop(1, P.ringB);
       ctx.strokeStyle = g;
       ctx.lineWidth = 5;
       ctx.lineCap = 'round';
-      ctx.shadowColor = 'rgba(243, 202, 140, 0.7)';
-      ctx.shadowBlur = 10;
       ctx.stroke();
-      ctx.shadowBlur = 0;
-      // glowing tip
       const a = -Math.PI / 2 + Math.PI * 2 * p;
       ctx.beginPath();
-      ctx.arc(Math.cos(a) * R, Math.sin(a) * R, 4.2, 0, Math.PI * 2);
-      ctx.fillStyle = '#fff3dc';
+      ctx.arc(Math.cos(a) * R, Math.sin(a) * R, 4, 0, Math.PI * 2);
+      ctx.fillStyle = P.tip;
       ctx.fill();
     }
-    // tick marks for each stage
-    ctx.strokeStyle = 'rgba(253, 241, 232, 0.22)';
-    ctx.lineWidth = 1;
-    [0.3, 0.55, 0.8].forEach((f) => {
-      const a = -Math.PI / 2 + Math.PI * 2 * f;
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * (R - 6), Math.sin(a) * (R - 6));
-      ctx.lineTo(Math.cos(a) * (R + 6), Math.sin(a) * (R + 6));
-      ctx.stroke();
-    });
     ctx.restore();
-
   }
 
   function drawStageLabel(x, y, size) {
     ctx.save();
-    ctx.font = 'italic 500 ' + Math.max(14, Math.round(size * 0.21)) + 'px Fraunces, Georgia, serif';
+    const font = comfort.text === 'spacious' ? '"Atkinson Hyperlegible", system-ui, sans-serif' : 'Fraunces, Georgia, serif';
+    ctx.font = (comfort.text === 'spacious' ? '700 ' : 'italic 500 ') + Math.max(14, Math.round(size * 0.21)) + 'px ' + font;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(253, 241, 232, 0.86)';
-    ctx.shadowColor = 'rgba(0,0,0,0.55)';
-    ctx.shadowBlur = 8;
+    ctx.fillStyle = pal().label;
     ctx.fillText(STAGES[stageIndex()], x, y);
     ctx.restore();
   }
 
-  function drawRipples() {
+  function drawRipples(dt) {
+    const P = pal();
+    const still = comfort.motion === 'still';
     for (const r of ripples) {
-      for (let k = 0; k < 3; k++) {
+      for (let k = 0; k < 2; k++) {
         const rr = r.r - k * 12;
         if (rr <= 0) continue;
         ctx.beginPath();
         ctx.ellipse(r.x, r.y, rr, rr * 0.55, 0, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(243, 222, 180, ' + Math.max(0, r.life) * (0.42 - k * 0.11) + ')';
-        ctx.lineWidth = 1.6 - k * 0.3;
+        ctx.strokeStyle = P.ripple + Math.max(0, r.life) * (0.26 - k * 0.1) + ')';
+        ctx.lineWidth = 1.4;
         ctx.stroke();
       }
-      r.r += 1.7;
-      r.life -= 0.011;
+      if (still) {
+        r.r = 26; // a calm, steady circle that softly fades
+        r.life -= 0.012 * dt;
+      } else {
+        r.r += 0.9 * dt;
+        r.life -= 0.007 * dt;
+      }
     }
     ripples = ripples.filter((r) => r.life > 0);
   }
 
   function drawFireflies(t, dt) {
+    const P = pal();
+    const ms = motionScale();
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    for (const f of fireflies) {
-      if (!reduceMotion) {
-        f.x += f.vx * dt + Math.sin(t * 0.0006 * f.sp + f.ph) * 0.18;
-        f.y += f.vy * dt;
+    if (comfort.theme !== 'paper') ctx.globalCompositeOperation = 'lighter';
+    const count = comfort.motion === 'flowing' ? fireflies.length : Math.ceil(fireflies.length * 0.75);
+    for (let i = 0; i < count; i++) {
+      const f = fireflies[i];
+      if (ms > 0) {
+        f.x += f.vx * ms * dt + Math.sin(t * 0.0002 * f.sp * ms + f.ph) * 0.05 * ms;
+        f.y += f.vy * ms * dt;
       }
       if (f.y < -10) { f.y = H + 10; f.x = Math.random() * W; }
       if (f.x < -10) f.x = W + 10;
       if (f.x > W + 10) f.x = -10;
-      const tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 0.0018 * f.sp + f.ph));
+      // slow, shallow breathing glow rather than blinking
+      const tw = ms > 0 ? 0.62 + 0.18 * Math.sin(t * 0.00035 * f.sp * 3 + f.ph) : 0.6;
       const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r * 6);
-      g.addColorStop(0, 'rgba(255, 226, 160, ' + 0.85 * tw + ')');
-      g.addColorStop(0.3, 'rgba(243, 202, 140, ' + 0.35 * tw + ')');
-      g.addColorStop(1, 'rgba(243, 202, 140, 0)');
+      g.addColorStop(0, P.firefly + (0.55 * tw).toFixed(3) + ')');
+      g.addColorStop(0.35, P.firefly + (0.18 * tw).toFixed(3) + ')');
+      g.addColorStop(1, P.firefly + '0)');
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(f.x, f.y, f.r * 6, 0, Math.PI * 2);
       ctx.fill();
     }
     for (const s of sparks) {
-      s.x += s.vx; s.y += s.vy; s.vy += 0.004; s.vx *= 0.992;
-      s.life -= 0.008;
+      if (ms > 0) { s.x += s.vx * dt; s.y += s.vy * dt; }
+      s.life -= 0.006 * dt;
       if (s.life <= 0) continue;
       const g = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.r * 5);
-      g.addColorStop(0, 'rgba(255, 236, 190, ' + s.life + ')');
-      g.addColorStop(1, 'rgba(245, 194, 190, 0)');
+      g.addColorStop(0, P.firefly + (s.life * 0.8).toFixed(3) + ')');
+      g.addColorStop(1, P.firefly + '0)');
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(s.x, s.y, s.r * 5, 0, Math.PI * 2);
@@ -673,135 +577,175 @@
     if (celebratedToday) return;
     celebratedToday = true;
     const cx = personal.x * W, cy = personal.y * H;
-    const n = reduceMotion ? 24 : 70;
-    for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const sp = rnd(0.6, 3.2);
-      sparks.push({ x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.7 - 0.6, r: rnd(1.4, 3), life: 1 });
+    if (comfort.motion !== 'still') {
+      for (let i = 0; i < 36; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const sp = rnd(0.3, 1.6);
+        sparks.push({ x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.7 - 0.3, r: rnd(1.4, 2.6), life: 1 });
+      }
     }
     ripples.push({ x: cx, y: cy, r: 0, life: 1 });
-    toast('Your lotus is in full radiant bloom. Daily goal complete.');
-    playChime(true);
+    toast('Your lotus is radiant today. Well done for making time for yourself.');
+    playChime();
   }
 
   /* ------------------------------------------------------------------ */
-  /* Breathing                                                           */
+  /* Breathing: 4s in · 2s hold · 6s out (slower pace stretches it)       */
   /* ------------------------------------------------------------------ */
   let breathing = false;
-  let breathStart = 0;
-  const BREATH = [
-    { name: 'Inhale softly', dur: 4 },
-    { name: 'Hold gently', dur: 2 },
-    { name: 'Exhale slowly', dur: 6 }
-  ];
-  const BREATH_TOTAL = 12;
+  let breathPaused = false;
+  let breathSlow = false;
+  let breathElapsed = 0; // ms within the current cycle position
   const ease = (x) => x * x * (3 - 2 * x);
 
-  // returns { label, remain, openness 0..1 }
-  function breathState(now) {
-    let t = ((now - breathStart) / 1000) % BREATH_TOTAL;
-    let openness;
-    let idx;
-    if (t < 4) { idx = 0; openness = ease(t / 4); }
-    else if (t < 6) { idx = 1; openness = 1; }
-    else { idx = 2; openness = 1 - ease((t - 6) / 6); }
-    const phaseStart = idx === 0 ? 0 : idx === 1 ? 4 : 6;
-    const remain = Math.max(1, Math.ceil(BREATH[idx].dur - (t - phaseStart)));
-    return { label: BREATH[idx].name, remain, openness };
+  function breathPhases() {
+    const k = breathSlow ? 1.5 : 1;
+    return [
+      { name: 'Breathe in slowly', dur: 4 * k },
+      { name: 'Hold gently', dur: 2 * k },
+      { name: 'Breathe out slowly', dur: 6 * k }
+    ];
+  }
+
+  function breathState() {
+    const ph = breathPhases();
+    const total = ph.reduce((a, b) => a + b.dur, 0);
+    let t = (breathElapsed / 1000) % total;
+    let idx = 0;
+    while (idx < ph.length - 1 && t >= ph[idx].dur) { t -= ph[idx].dur; idx++; }
+    const f = t / ph[idx].dur;
+    let openness = idx === 0 ? ease(f) : idx === 1 ? 1 : 1 - ease(f);
+    const cyclePos = ((breathElapsed / 1000) % total) / total;
+    return { label: breathPaused ? 'Paused' : ph[idx].name, remain: Math.max(1, Math.ceil(ph[idx].dur - t)), openness, phaseProgress: f, cyclePos };
+  }
+
+  function updateBreathPatternText() {
+    const k = breathSlow ? 1.5 : 1;
+    const f = (n) => String(Math.round(n * k));
+    els.breathPattern.textContent = 'Breathe in ' + f(4) + 's · Hold ' + f(2) + 's · Breathe out ' + f(6) + 's';
   }
 
   function setBreathing(on) {
     breathing = on;
-    breathStart = performance.now();
+    breathPaused = false;
+    breathElapsed = 0;
     const b = $('breathe');
     b.setAttribute('aria-pressed', String(on));
-    b.textContent = on ? 'Breathe · on' : 'Breathe';
+    b.setAttribute('aria-label', on ? 'Breathe: stop guided breathing' : 'Breathe: start guided breathing');
     els.breathCue.hidden = !on;
+    $('breath-pause').textContent = 'Pause';
+    $('breath-pause').setAttribute('aria-pressed', 'false');
     if (on) {
-      els.breathLabel.textContent = BREATH[0].name;
-      els.breathCount.textContent = '4';
+      closePanels(false);
+      els.breathLabel.textContent = 'Breathe in slowly';
+      els.breathCount.textContent = String(breathSlow ? 6 : 4);
+      updateBreathPatternText();
     }
   }
+
+  $('breathe').addEventListener('click', () => { setBreathing(!breathing); dismissWelcome(); });
+  $('breath-stop').addEventListener('click', () => { setBreathing(false); $('breathe').focus({ preventScroll: true }); });
+  $('breath-pause').addEventListener('click', () => {
+    breathPaused = !breathPaused;
+    $('breath-pause').textContent = breathPaused ? 'Resume' : 'Pause';
+    $('breath-pause').setAttribute('aria-pressed', String(breathPaused));
+  });
+  $('breath-pace').addEventListener('click', () => {
+    breathSlow = !breathSlow;
+    $('breath-pace').textContent = breathSlow ? 'Regular pace' : 'Slower pace';
+    $('breath-pace').setAttribute('aria-pressed', String(breathSlow));
+    updateBreathPatternText();
+  });
 
   /* ------------------------------------------------------------------ */
   /* Animation loop                                                      */
   /* ------------------------------------------------------------------ */
   let ringShown = 0;
+  let sceneTime = 0; // advances only when motion is allowed
   let lastT = performance.now();
   let lastTick = Date.now();
   let lastSave = Date.now();
   let uiAccum = 0;
 
   function frame(t) {
-    const dt = Math.min(3, (t - lastT) / 16.67);
+    const dtMs = Math.min(100, t - lastT);
+    const dt = dtMs / 16.67;
     lastT = t;
+    if (comfort.motion !== 'still') sceneTime += dtMs * (comfort.motion === 'flowing' ? 1.4 : 1);
 
-    // accrue calm time while the page is visible
     const nowMs = Date.now();
     const delta = Math.min(5000, nowMs - lastTick);
     lastTick = nowMs;
     if (document.visibilityState === 'visible') {
       sessionMs += delta;
-      addCalmSilent(delta);
+      state.todayMs = Math.min(state.todayMs + delta, 24 * 3600000);
+      if (progress() >= 1 && state.completedDay !== state.day) checkCompletion();
+      if (breathing && !breathPaused) breathElapsed += delta;
     }
     rollover();
     if (nowMs - lastSave > 5000) { lastSave = nowMs; saveState(); }
-
     uiAccum += delta;
     if (uiAccum > 500) { uiAccum = 0; updateUI(); }
 
-    const videoVisible = videoWanted && document.body.classList.contains('video-ready');
     ctx.clearRect(0, 0, W, H);
-    drawWater(t, videoVisible);
+    drawWater(sceneTime);
+    PADS.forEach((p, i) => drawPad(p, sceneTime, i));
 
-    PADS.forEach((p, i) => drawPad(p, t, i));
-
-    // breathing openness
     let breathOpen = null;
     if (breathing) {
-      const bs = breathState(t);
+      const bs = breathState();
       breathOpen = bs.openness;
       if (els.breathLabel.textContent !== bs.label) els.breathLabel.textContent = bs.label;
-      if (els.breathCount.textContent !== String(bs.remain)) els.breathCount.textContent = String(bs.remain);
-      els.breathCue.style.setProperty('--breath-scale', (0.7 + 0.8 * bs.openness).toFixed(3));
+      const rc = breathPaused ? '' : String(bs.remain);
+      if (els.breathCount.textContent !== rc) els.breathCount.textContent = rc;
+      els.breathFill.style.width = (bs.phaseProgress * 100).toFixed(1) + '%';
+      els.breathCue.style.setProperty('--breath-scale', comfort.motion === 'still' ? '1' : (0.75 + 0.7 * bs.openness).toFixed(3));
     }
 
+    const still = comfort.motion === 'still';
     const base = Math.min(W, H) * (W < 600 ? 0.15 : 0.12);
-    FRIENDS.forEach((f, i) => {
-      const bob = Math.sin(t * 0.0006 + f.phase) * 2;
-      const idle = 0.55 + 0.12 * Math.sin(t * 0.0004 + f.phase);
-      const open = breathOpen === null ? idle : 0.3 + 0.7 * breathOpen;
-      drawBloom(f.x * W, f.y * H + bob, base * f.s * (W < 600 ? 1.1 : 1), open, { hue: f.hue });
+    FRIENDS.forEach((f) => {
+      const idle = still ? 0.6 : 0.58 + 0.06 * Math.sin(sceneTime * 0.00025 + f.phase);
+      // in Still mode the petals rest; the text and progress bar carry the breathing cue
+      const open = breathOpen === null || still ? idle : 0.3 + 0.7 * breathOpen;
+      drawBloom(f.x * W, f.y * H, base * f.s * (W < 600 ? 1.1 : 1), open, { hue: f.hue });
     });
 
-    // personal lotus
     const p = progress();
-    ringShown += (p - ringShown) * Math.min(1, 0.06 * dt);
-    if (Math.abs(p - ringShown) < 0.001) ringShown = p;
+    if (still) ringShown = p;
+    else {
+      ringShown += (p - ringShown) * Math.min(1, 0.04 * dt);
+      if (Math.abs(p - ringShown) < 0.001) ringShown = p;
+    }
     const stageOpen = 0.12 + 0.88 * ringShown;
-    const idleSway = 0.03 * Math.sin(t * 0.0008);
-    const pOpen = breathOpen === null ? Math.min(1, stageOpen + idleSway) : Math.min(1, 0.25 + 0.35 * stageOpen + 0.45 * breathOpen);
+    const pOpen = breathOpen === null || still ? stageOpen : Math.min(1, 0.25 + 0.35 * stageOpen + 0.45 * breathOpen);
     const px = personal.x * W;
-    const py = personal.y * H + Math.sin(t * 0.0005) * 2.5;
+    const py = personal.y * H;
     const pSize = base * (W < 600 ? 1.25 : 1.35) * (1 + 0.08 * ringShown);
-    drawGoalRing(px, py, pSize, t);
-    drawStageLabel(px, py - pSize * 1.75 * 0.78 - pSize * 0.22, pSize);
+    drawGoalRing(px, py, pSize);
     drawBloom(px, py, pSize, pOpen, { personal: true, rich: ringShown });
+    drawStageLabel(px, py - pSize * 1.75 * 0.78 - pSize * 0.24, pSize);
 
-    drawRipples();
-    drawFireflies(t, dt);
-    drawVignette(videoVisible);
+    drawRipples(dt);
+    drawFireflies(sceneTime, dt);
+    drawVignette();
 
     requestAnimationFrame(frame);
   }
 
-  function addCalmSilent(ms) {
-    state.todayMs = Math.min(state.todayMs + ms, 24 * 3600000);
-    if (progress() >= 1 && state.completedDay !== state.day) checkCompletion();
-  }
+  canvas.addEventListener('pointerdown', (e) => {
+    if (openPanel) { closePanels(); return; }
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left, y = e.clientY - rect.top;
+    ripples.push({ x, y, r: 0, life: 1 });
+    if (comfort.motion !== 'still') {
+      for (let i = 0; i < 3; i++) sparks.push({ x, y, vx: rnd(-0.25, 0.25), vy: rnd(-0.45, -0.1), r: rnd(0.8, 1.6), life: 0.7 });
+    }
+    dismissWelcome();
+  });
 
   /* ------------------------------------------------------------------ */
-  /* Sound: warm pentatonic pad, filtered rain/brook, soft wind chimes    */
+  /* Sounds: always start off, fade in and out gently                    */
   /* ------------------------------------------------------------------ */
   let audioCtx = null;
   let soundOn = false;
@@ -827,12 +771,11 @@
     if (!AC) return;
     audioCtx = new AC();
 
-    // Pad: D major pentatonic chord (D3 A3 D4 E4 F#4 A4), soft triangles + sines through a warm low-pass
     bus.pad = audioCtx.createGain();
     bus.pad.gain.value = 0;
     const padFilter = audioCtx.createBiquadFilter();
     padFilter.type = 'lowpass';
-    padFilter.frequency.value = 1100;
+    padFilter.frequency.value = 1000;
     padFilter.Q.value = 0.5;
     padFilter.connect(bus.pad);
     bus.pad.connect(audioCtx.destination);
@@ -845,18 +788,17 @@
       { f: 440.00, type: 'sine', g: 0.09 }
     ];
     chord.forEach((n, i) => {
-      [-5, 5].forEach((det) => {
+      [-4, 4].forEach((det) => {
         const o = audioCtx.createOscillator();
         o.type = n.type;
         o.frequency.value = n.f;
         o.detune.value = det;
         const g = audioCtx.createGain();
         g.gain.value = n.g / 2;
-        // slow breathing swell per voice
         const lfo = audioCtx.createOscillator();
-        lfo.frequency.value = 0.03 + i * 0.011;
+        lfo.frequency.value = 0.025 + i * 0.009;
         const lfoGain = audioCtx.createGain();
-        lfoGain.gain.value = n.g / 5;
+        lfoGain.gain.value = n.g / 6;
         lfo.connect(lfoGain);
         lfoGain.connect(g.gain);
         lfo.start();
@@ -866,204 +808,174 @@
       });
     });
 
-    // Rain & brook: brown noise body + soft white noise shimmer, gently modulated
     bus.water = audioCtx.createGain();
     bus.water.gain.value = 0;
     bus.water.connect(audioCtx.destination);
-    const brook = audioCtx.createBufferSource();
-    brook.buffer = makeNoiseBuffer('brown');
-    brook.loop = true;
-    const brookLp = audioCtx.createBiquadFilter();
-    brookLp.type = 'lowpass';
-    brookLp.frequency.value = 520;
-    brook.connect(brookLp);
-    brookLp.connect(bus.water);
-    brook.start();
     const rain = audioCtx.createBufferSource();
-    rain.buffer = makeNoiseBuffer('white');
+    rain.buffer = makeNoiseBuffer('brown');
     rain.loop = true;
-    const rainBp = audioCtx.createBiquadFilter();
-    rainBp.type = 'bandpass';
-    rainBp.frequency.value = 2400;
-    rainBp.Q.value = 0.6;
-    const rainGain = audioCtx.createGain();
-    rainGain.gain.value = 0.18;
-    rain.connect(rainBp);
-    rainBp.connect(rainGain);
-    rainGain.connect(bus.water);
+    const rainLp = audioCtx.createBiquadFilter();
+    rainLp.type = 'lowpass';
+    rainLp.frequency.value = 700;
+    rain.connect(rainLp);
+    rainLp.connect(bus.water);
     rain.start();
-    const sweep = audioCtx.createOscillator();
-    sweep.frequency.value = 0.07;
-    const sweepGain = audioCtx.createGain();
-    sweepGain.gain.value = 160;
-    sweep.connect(sweepGain);
-    sweepGain.connect(brookLp.frequency);
-    sweep.start();
+    const shimmer = audioCtx.createBufferSource();
+    shimmer.buffer = makeNoiseBuffer('white');
+    shimmer.loop = true;
+    const bp = audioCtx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 2200;
+    bp.Q.value = 0.5;
+    const sg = audioCtx.createGain();
+    sg.gain.value = 0.12;
+    shimmer.connect(bp);
+    bp.connect(sg);
+    sg.connect(bus.water);
+    shimmer.start();
 
-    // Chimes bus
     bus.chime = audioCtx.createGain();
     bus.chime.gain.value = 0;
-    const chimeFilter = audioCtx.createBiquadFilter();
-    chimeFilter.type = 'lowpass';
-    chimeFilter.frequency.value = 4200;
-    bus.chime.connect(chimeFilter);
-    chimeFilter.connect(audioCtx.destination);
-    scheduleChime(2500);
+    const cf = audioCtx.createBiquadFilter();
+    cf.type = 'lowpass';
+    cf.frequency.value = 3800;
+    bus.chime.connect(cf);
+    cf.connect(audioCtx.destination);
   }
 
-  const CHIME_NOTES = [587.33, 659.25, 739.99, 880.0, 987.77, 1174.66];
+  const CHIME_NOTES = [587.33, 659.25, 739.99, 880.0, 987.77];
   function strike(freq, when, amp) {
     if (!audioCtx || !bus.chime) return;
-    [[1, 1], [2.76, 0.25], [5.4, 0.08]].forEach(([mult, a]) => {
+    [[1, 1], [2.76, 0.18]].forEach(([mult, a]) => {
       const o = audioCtx.createOscillator();
       o.type = 'sine';
       o.frequency.value = freq * mult;
       const g = audioCtx.createGain();
       g.gain.setValueAtTime(0.0001, when);
-      g.gain.exponentialRampToValueAtTime(amp * a, when + 0.015);
-      g.gain.exponentialRampToValueAtTime(0.0001, when + 3.6 / Math.sqrt(mult));
+      g.gain.exponentialRampToValueAtTime(amp * a, when + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.0001, when + 4 / Math.sqrt(mult));
       o.connect(g);
       g.connect(bus.chime);
       o.start(when);
-      o.stop(when + 4);
+      o.stop(when + 4.5);
     });
   }
-  function scheduleChime(delay) {
+  function scheduleChime() {
     clearTimeout(chimeTimer);
     chimeTimer = setTimeout(() => {
       if (audioCtx && soundOn) {
         const now = audioCtx.currentTime;
-        const count = 1 + Math.floor(Math.random() * 3);
-        for (let i = 0; i < count; i++) {
-          strike(CHIME_NOTES[Math.floor(Math.random() * CHIME_NOTES.length)], now + i * rnd(0.18, 0.45), 0.16);
-        }
+        const count = 1 + Math.floor(Math.random() * 2);
+        for (let i = 0; i < count; i++) strike(CHIME_NOTES[Math.floor(Math.random() * CHIME_NOTES.length)], now + i * rnd(0.4, 0.8), 0.12);
       }
-      scheduleChime(rnd(5000, 12000));
-    }, delay);
+      scheduleChime();
+    }, rnd(9000, 18000));
   }
-  function playChime(flourish) {
+  function playChime() {
     if (!audioCtx || !soundOn) return;
     const now = audioCtx.currentTime;
-    const seq = flourish ? [587.33, 739.99, 880, 1174.66] : [880];
-    seq.forEach((f, i) => strike(f, now + i * 0.22, 0.18));
+    [587.33, 739.99, 880].forEach((f, i) => strike(f, now + i * 0.35, 0.12));
   }
 
-  function applyVolumes() {
+  function applyVolumes(fade = 1.6) {
     if (!audioCtx) return;
     const t = audioCtx.currentTime;
-    const set = (node, v) => { if (node) node.gain.setTargetAtTime(soundOn ? v : 0, t, 0.25); };
-    set(bus.pad, (state.volumes.pad / 100) * 0.16);
-    set(bus.water, (state.volumes.water / 100) * 0.22);
-    set(bus.chime, (state.volumes.chime / 100) * 0.5);
+    const ramp = (node, v) => {
+      if (!node) return;
+      node.gain.cancelScheduledValues(t);
+      node.gain.setTargetAtTime(soundOn ? v : 0, t, fade);
+    };
+    ramp(bus.pad, (state.volumes.pad / 100) * 0.14);
+    ramp(bus.water, (state.volumes.water / 100) * 0.18);
+    ramp(bus.chime, (state.volumes.chime / 100) * 0.45);
   }
 
-  function setSound(on) {
+  function setSound(on, message) {
     soundOn = on;
     if (on) {
       initAudio();
       if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      scheduleChime();
     }
-    applyVolumes();
-    const b = $('sound');
-    b.setAttribute('aria-pressed', String(on));
-    b.textContent = on ? 'Sound · on' : 'Sound';
-    $('mixer-hint').textContent = on ? 'Blend the pad, rain and chimes.' : 'Turn on Sound to hear the pond.';
+    applyVolumes(on ? 1.8 : 0.6);
+    const tg = $('sound-toggle');
+    tg.setAttribute('aria-pressed', String(on));
+    tg.textContent = on ? 'Turn sounds off' : 'Turn sounds on';
+    $('sounds').classList.toggle('active', on);
+    $('sound-status').textContent = message || (on ? 'Sounds are on, fading in softly.' : 'Sounds are off.');
   }
 
-  /* ------------------------------------------------------------------ */
-  /* Events                                                              */
-  /* ------------------------------------------------------------------ */
-  function addRipple(x, y) {
-    ripples.push({ x, y, r: 0, life: 1 });
-    for (let i = 0; i < 5; i++) {
-      sparks.push({ x, y, vx: rnd(-0.5, 0.5), vy: rnd(-0.9, -0.2), r: rnd(0.8, 1.8), life: 0.8 });
-    }
-  }
-  canvas.addEventListener('pointerdown', (e) => {
-    dismissWelcome();
-    const rect = canvas.getBoundingClientRect();
-    addRipple(e.clientX - rect.left, e.clientY - rect.top);
-    dismissWelcome();
-  });
-
-  els.pill.addEventListener('click', toggleGoal);
-  $('my-lotus').addEventListener('click', toggleGoal);
-  $('close-goal').addEventListener('click', closeGoal);
-  $('mixer').addEventListener('click', () => { els.mixer.hidden ? openMixer() : closeMixer(); });
-  $('close-mixer').addEventListener('click', closeMixer);
-  $('welcome-close').addEventListener('click', dismissWelcome);
-
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { closeGoal(); closeMixer(); }
-  });
-
-  $('breathe').addEventListener('click', () => { setBreathing(!breathing); dismissWelcome(); });
-  $('sound').addEventListener('click', () => { setSound(!soundOn); dismissWelcome(); });
-  $('scene').addEventListener('click', () => {
-    state.scene = (state.scene + 1) % SCENES.length;
-    saveState();
-    applyScene(true);
-    dismissWelcome();
-  });
-  $('fullscreen').addEventListener('click', () => {
-    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
-    else document.exitFullscreen?.();
-  });
-
-  document.querySelectorAll('.chip').forEach((c) => {
-    c.addEventListener('click', () => {
-      els.intention.value = c.dataset.intention;
-      updateUI();
-    });
-  });
-  els.intention.addEventListener('input', updateUI);
-  document.querySelectorAll('.target').forEach((b) => {
-    b.addEventListener('click', () => {
-      pendingTarget = Number(b.dataset.target);
-      updateUI();
-    });
-  });
-
-  $('goal-form').addEventListener('submit', (e) => {
-    e.preventDefault();
-    state.intention = els.intention.value.trim().slice(0, 40);
-    state.target = TARGETS.includes(pendingTarget) ? pendingTarget : 10;
-    saveState();
-    checkCompletion();
-    toast('Goal saved' + (state.intention ? ': ' + state.intention : '') + ' · ' + state.target + ' min a day');
-  });
-
-  $('tend').addEventListener('click', () => {
-    addCalm(60000);
-    toast('+1 calm minute for your lotus');
-  });
-  $('complete').addEventListener('click', () => {
-    rollover();
-    if (state.todayMs < targetMs()) state.todayMs = targetMs();
-    checkCompletion();
-    if (state.completedDay === state.day && celebratedToday) toast('Your lotus is in full radiant bloom. Daily goal complete.');
-  });
-  $('reset-today').addEventListener('click', () => {
-    rollover();
-    if (state.completedDay === state.day) {
-      state.completedDay = null;
-      state.streak = Math.max(0, state.streak - 1);
-    }
-    state.todayMs = 0;
-    celebratedToday = false;
-    saveState();
-    updateUI();
-    toast('Today\u2019s progress reset');
-  });
-
+  $('sound-toggle').addEventListener('click', () => setSound(!soundOn));
+  $('quiet-all').addEventListener('click', () => setSound(false, 'All sounds are quiet.'));
   ['pad', 'water', 'chime'].forEach((k) => {
     const input = $('vol-' + k);
     input.value = String(state.volumes[k]);
     input.addEventListener('input', () => {
       state.volumes[k] = Number(input.value);
       saveState();
-      applyVolumes();
+      applyVolumes(0.3);
     });
+  });
+
+  /* ------------------------------------------------------------------ */
+  /* Wiring                                                              */
+  /* ------------------------------------------------------------------ */
+  $('my-lotus').addEventListener('click', () => { pendingTarget = state.target; els.intention.value = state.intention; updateUI(); showPanel('goal'); });
+  els.pill.addEventListener('click', () => { pendingTarget = state.target; els.intention.value = state.intention; updateUI(); showPanel('goal'); });
+  $('sounds').addEventListener('click', () => showPanel('sounds'));
+  $('comfort').addEventListener('click', () => showPanel('comfort'));
+  $('close-goal').addEventListener('click', () => closePanels());
+  $('close-sounds').addEventListener('click', () => closePanels());
+  $('close-comfort').addEventListener('click', () => closePanels());
+  $('welcome-close').addEventListener('click', dismissWelcome);
+
+  document.querySelectorAll('.chip').forEach((c) => c.addEventListener('click', () => {
+    els.intention.value = c.dataset.intention;
+    updateUI();
+  }));
+  els.intention.addEventListener('input', updateUI);
+  document.querySelectorAll('.target').forEach((b) => b.addEventListener('click', () => {
+    pendingTarget = Number(b.dataset.target);
+    updateUI();
+  }));
+
+  $('goal-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    state.intention = els.intention.value.trim().slice(0, 40);
+    state.target = TARGETS.includes(pendingTarget) ? pendingTarget : 5;
+    saveState();
+    checkCompletion();
+    toast('Goal saved' + (state.intention ? ': ' + state.intention : '') + ' · ' + state.target + ' min a day');
+  });
+
+  $('tend').addEventListener('click', () => {
+    const before = state.completedDay === state.day;
+    addCalm(60000);
+    if (!before || state.completedDay !== state.day) toast('One calm minute added for your lotus.');
+  });
+  $('complete').addEventListener('click', () => {
+    rollover();
+    if (state.todayMs < targetMs()) state.todayMs = targetMs();
+    const already = state.completedDay === state.day;
+    checkCompletion();
+    if (already) toast('Today is already marked complete. Your lotus is radiant.');
+  });
+  $('reset-today').addEventListener('click', () => {
+    rollover();
+    state.todayMs = 0;
+    state.completedDay = state.completedDay === state.day ? null : state.completedDay;
+    celebratedToday = false;
+    saveState();
+    updateUI();
+    toast('Today\u2019s progress starts again. No rush.');
+  });
+
+  $('fullscreen').addEventListener('click', () => {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+    else document.exitFullscreen?.();
+  });
+  document.addEventListener('fullscreenchange', () => {
+    $('fullscreen').textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen';
   });
 
   document.addEventListener('visibilitychange', () => { lastTick = Date.now(); saveState(); });
@@ -1072,17 +984,17 @@
   /* ------------------------------------------------------------------ */
   /* Start                                                               */
   /* ------------------------------------------------------------------ */
-  rollover();
-  celebratedToday = state.completedDay === state.day;
+  recordVisit();
   ringShown = progress();
   resize();
+  applyComfort(false);
   applyScene(false);
   if (!state.welcomed) els.welcome.hidden = false;
   updateUI();
   requestAnimationFrame(frame);
 
-  // Small debug/testing hook (read-only snapshot)
+  // Read-only snapshot used for checking behaviour
   window.GlowPond = {
-    snapshot: () => ({ ...state, progress: progress(), stage: STAGES[stageIndex()], breathing, soundOn, scene: SCENES[state.scene].id })
+    snapshot: () => ({ ...state, comfort: { ...comfort }, progress: progress(), stage: STAGES[stageIndex()], breathing, breathPaused, breathSlow, soundOn, openPanel })
   };
 })();
