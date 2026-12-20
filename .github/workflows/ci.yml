@@ -1,0 +1,99 @@
+name: GlowPond CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  web-and-sql:
+    name: Web, SQL, Scripts & YAML
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate web assets and shell script
+        run: |
+          python3 -c 'import json; json.load(open("web/manifest.json", encoding="utf-8"))'
+          node --check web/js/pond.js
+          bash -n scripts/dev.sh
+
+      - name: Validate SQLite schema and seed data
+        run: |
+          python3 - <<'PY'
+          import pathlib, sqlite3
+
+          conn = sqlite3.connect(":memory:")
+          conn.executescript(pathlib.Path("db/schema.sql").read_text(encoding="utf-8"))
+          conn.executescript(pathlib.Path("db/seed.sql").read_text(encoding="utf-8"))
+          rows = conn.execute("SELECT display_name, lotus_stage, progress_ratio FROM v_lotus_progress").fetchall()
+          assert len(rows) >= 3, f"Expected rows in v_lotus_progress, got {rows}"
+          print("v_lotus_progress rows:", rows)
+          PY
+
+      - name: Validate YAML manifests
+        run: |
+          python3 -m pip install --quiet pyyaml
+          python3 - <<'PY'
+          import pathlib, yaml
+
+          files = [
+              pathlib.Path(".github/workflows/ci.yml"),
+              pathlib.Path("docker-compose.yml"),
+              *sorted(pathlib.Path("k8s").glob("*.yaml")),
+          ]
+          for path in files:
+              docs = list(yaml.safe_load_all(path.read_text(encoding="utf-8")))
+              assert docs, f"Empty YAML document: {path}"
+              print(f"YAML OK: {path}")
+          PY
+
+  swift-core:
+    name: Swift Companion Core
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Swift
+        uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: "5.9"
+
+      - name: Run Swift tests
+        working-directory: mobile/ios
+        run: swift test
+
+  kotlin-core:
+    name: Kotlin Companion Core
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Run Kotlin unit tests
+        working-directory: mobile/android
+        run: gradle test --info

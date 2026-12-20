@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: glowpond-config
+data:
+  GLOWPOND_DEFAULT_SCENE: "mist"
+  GLOWPOND_DEFAULT_MOTION: "gentle"
+  GLOWPOND_DEFAULT_THEME: "mist"
