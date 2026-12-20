@@ -1,11 +1,11 @@
 {
   "name": "GlowPond",
   "short_name": "GlowPond",
-  "description": "A soft techno-zen digital lotus sanctuary for relaxation",
-  "start_url": "/",
+  "description": "A cozy lotus pond for slow evenings, with a daily calm goal that helps your lotus bloom",
+  "start_url": "./",
   "display": "standalone",
-  "background_color": "#0a0e1a",
-  "theme_color": "#0a0e1a",
+  "background_color": "#101d1b",
+  "theme_color": "#101d1b",
   "orientation": "any",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
