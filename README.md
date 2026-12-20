@@ -91,6 +91,24 @@ npx cap add android
 npx cap sync
 ```
 
+## Mobile companion packages
+
+Shared sanctuary state models, daily rollover logic, Comfort settings, guided breathing timings (4 · 2 · 6 and 6 · 3 · 9), and quiet-by-default audio rules are also packaged for native mobile companions:
+
+- **iOS / macOS (Swift):** `mobile/ios/` — Swift Package (`GlowPondCore` library, `GlowPondApp` SwiftUI companion view with reduced-motion and VoiceOver support, and XCTest suite). Run `swift test` inside `mobile/ios`.
+- **Android (Kotlin):** `mobile/android/` — Kotlin JVM 17 Gradle module (`com.glowpond.core` state holder, `com.glowpond.ui` declarative screen and palette tokens, and JUnit 5 tests). Run `gradle test` inside `mobile/android`.
+
+## Local storage schema
+
+`db/schema.sql` defines a SQLite-compatible schema for storing sanctuary profiles, comfort preferences, gentle daily intentions, lotus sessions, and sound presets, along with a `v_lotus_progress` view that calculates daily bloom stages. `db/seed.sql` provides gentle sample records.
+
+## Running locally & self-hosting
+
+- **macOS / Linux:** `./scripts/dev.sh` serves `web/` on port `8080`, `./scripts/dev.sh validate-sql` checks the SQLite schema, and `./scripts/dev.sh check` runs local validations.
+- **Windows:** `scripts\dev.bat serve` serves `web/` locally, or `scripts\dev.bat docker` starts the container stack.
+- **Docker Compose:** `docker compose up --build` builds the non-root Nginx container (`Dockerfile` + `docker/nginx.conf`) with a `/healthz` check and serves GlowPond on `http://localhost:8080`.
+- **Kubernetes:** `kubectl apply -k k8s/` deploys the Kustomize manifests (`k8s/configmap.yaml`, `k8s/deployment.yaml`, `k8s/service.yaml`) with non-root security contexts, resource limits, and health probes.
+
 ## License
 
 MIT
