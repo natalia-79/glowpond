@@ -1,4 +1,103 @@
-[... earlier output omitted: 100 lines, 4113 characters dropped from the start ...]
+/* GlowPond — a calm, human-centered lotus sanctuary
+ * Soft painterly pond, My Lotus gentle goals, guided breathing,
+ * optional quiet sounds, and Comfort settings for motion, colours and text. */
+(() => {
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  const root = document.documentElement;
+  const canvas = $('pond');
+  const ctx = canvas.getContext('2d');
+  const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  /* ------------------------------------------------------------------ */
+  /* Storage & state                                                     */
+  /* ------------------------------------------------------------------ */
+  const KEY = 'glowpond-lotus-v2';
+  const COMFORT_KEY = 'glowpond-comfort-v1';
+  const SCENES = [
+    { id: 'mist', label: 'Soft Mist' },
+    { id: 'dawn', label: 'Warm Dawn' },
+    { id: 'dusk', label: 'Quiet Dusk' },
+    { id: 'moonlit', label: 'Moonlit Stillness' }
+  ];
+  const STAGES = ['Resting Bud', 'Awakening', 'Unfurling', 'Blooming', 'Full Bloom', 'Radiant'];
+  const TARGETS = [2, 5, 10, 15, 20];
+  const MOTIONS = ['still', 'gentle', 'flowing'];
+  const THEMES = ['mist', 'paper', 'contrast'];
+  const TEXTS = ['standard', 'spacious'];
+
+  function localDate(d = new Date()) {
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function readJSON(key) {
+    try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; }
+  }
+  function writeJSON(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage unavailable */ }
+  }
+
+  const state = (() => {
+    const s = {
+      intention: '', target: 5, day: localDate(), todayMs: 0, completedDay: null,
+      daysVisited: 0, lastVisit: null, scene: 'mist', welcomed: false,
+      volumes: { pad: 40, water: 30, chime: 20 }
+    };
+    const raw = readJSON(KEY);
+    if (raw && typeof raw === 'object') {
+      Object.assign(s, raw);
+      s.volumes = Object.assign({ pad: 40, water: 30, chime: 20 }, raw.volumes || {});
+      if (!raw.daysVisited && raw.streak) s.daysVisited = Number(raw.streak) || 0;
+      // earlier scene list included video scenes; map anything unknown to Soft Mist
+      if (typeof raw.scene === 'number') s.scene = ['mist', 'mist', 'mist', 'mist', 'dawn', 'mist', 'dusk', 'moonlit'][raw.scene] || 'mist';
+      if (!raw.daysVisited && !TARGETS.includes(Number(raw.target))) s.target = 5;
+    } else {
+      const legacy = parseFloat(localStorage.getItem('glowpond-minutes') || '0');
+      if (legacy > 0) s.todayMs = Math.min(legacy, 240) * 60000;
+    }
+    s.target = TARGETS.includes(Number(s.target)) ? Number(s.target) : 5;
+    s.intention = String(s.intention || '').slice(0, 40);
+    s.todayMs = Math.max(0, Number(s.todayMs) || 0);
+    s.daysVisited = Math.max(0, Math.floor(Number(s.daysVisited) || 0));
+    if (!SCENES.some((x) => x.id === s.scene)) s.scene = 'mist';
+    return s;
+  })();
+
+  const comfort = (() => {
+    const raw = readJSON(COMFORT_KEY);
+    const c = { motion: motionQuery.matches ? 'still' : 'gentle', theme: 'mist', text: 'standard' };
+    if (raw && typeof raw === 'object') {
+      if (MOTIONS.includes(raw.motion)) c.motion = raw.motion;
+      if (THEMES.includes(raw.theme)) c.theme = raw.theme;
+      if (TEXTS.includes(raw.text)) c.text = raw.text;
+    }
+    return c;
+  })();
+
+  const saveState = () => writeJSON(KEY, state);
+  const saveComfort = () => writeJSON(COMFORT_KEY, comfort);
+
+  // Count today as a visit. Days visited only ever grows; a break never takes anything away.
+  function recordVisit() {
+    const today = localDate();
+    if (state.lastVisit !== today) {
+      state.daysVisited += 1;
+      state.lastVisit = today;
+    }
+    if (state.day !== today) {
+      state.day = today;
+      state.todayMs = 0;
+    }
+    celebratedToday = state.completedDay === today;
+    saveState();
+  }
+
+  function rollover() {
+    const today = localDate();
+    if (state.day === today && state.lastVisit === today) return;
+    recordVisit();
+    updateUI();
   }
 
   /* ------------------------------------------------------------------ */
