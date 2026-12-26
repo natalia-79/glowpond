@@ -29,6 +29,7 @@ jobs:
           python3 -c 'import json; json.load(open("web/manifest.json", encoding="utf-8"))'
           node --check web/js/pond.js
           bash -n scripts/dev.sh
+          bash -n scripts/dev-acoustics.sh
 
       - name: Validate SQLite schema, migrations, and seed data
         run: |
@@ -136,3 +137,42 @@ jobs:
 
       - name: Test ritual stream
         run: go test -race -v ./...
+
+  pond-acoustics-rust:
+    name: Pond Acoustics (Rust)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/pond-acoustics
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.85.0"
+
+      - name: Test pond acoustics
+        run: cargo test --verbose
+
+      - name: Validate soundscape SQL migration
+        working-directory: ${{ github.workspace }}
+        run: |
+          python3 - <<'PY'
+          import pathlib, sqlite3
+
+          conn = sqlite3.connect(":memory:")
+          conn.executescript(pathlib.Path("db/schema.sql").read_text(encoding="utf-8"))
+          for migration in sorted(pathlib.Path("db/migrations").glob("*.sql")):
+              conn.executescript(migration.read_text(encoding="utf-8"))
+          conn.executescript(pathlib.Path("db/seed.sql").read_text(encoding="utf-8"))
+          presets = conn.execute("SELECT slug, bpm FROM soundscape_presets ORDER BY slug").fetchall()
+          assert len(presets) == 4, presets
+          rules = conn.execute("SELECT COUNT(*) FROM chime_sequence_rules").fetchone()[0]
+          assert rules == 4, rules
+          pop = conn.execute("SELECT slug FROM v_soundscape_popularity").fetchall()
+          assert len(pop) == 4, pop
+          print("soundscape presets:", presets)
+          print("SQL migration 004 OK")
+          PY

@@ -61,5 +61,27 @@ services:
       retries: 3
       start_period: 5s
 
+  pond-acoustics:
+    build:
+      context: .
+      dockerfile: services/pond-acoustics/Dockerfile
+    image: glowpond-pond-acoustics:local
+    container_name: glowpond-pond-acoustics
+    ports:
+      - "8092:8092"
+    environment:
+      PORT: "8092"
+      CORS_ORIGIN: "http://localhost:8080"
+      ACOUSTICS_JOURNAL: "/data/acoustics-sessions.jsonl"
+    volumes:
+      - glowpond-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8092/healthz"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
 volumes:
   glowpond-data:
