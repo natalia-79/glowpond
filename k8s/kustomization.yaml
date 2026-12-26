@@ -12,3 +12,5 @@ resources:
   - service.yaml
   - api-deployment.yaml
   - api-service.yaml
+  - ritual-stream-deployment.yaml
+  - ritual-stream-service.yaml

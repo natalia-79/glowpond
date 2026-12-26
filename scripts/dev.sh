@@ -4,6 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PORT="${PORT:-8080}"
 API_PORT="${API_PORT:-8090}"
+RITUAL_PORT="${RITUAL_PORT:-8091}"
 CMD="${1:-serve}"
 
 validate_sql() {
@@ -35,6 +36,10 @@ test_api() {
   PYTHONPATH="$ROOT_DIR/services/sanctuary-api" python3 -m unittest discover -s "$ROOT_DIR/services/sanctuary-api/tests" -v
 }
 
+test_ritual_stream() {
+  (cd "$ROOT_DIR/services/ritual-stream" && go test -race -v ./...)
+}
+
 run_checks() {
   echo "Checking web/manifest.json..."
   python3 -c 'import json, pathlib, sys; json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))' "$ROOT_DIR/web/manifest.json"
@@ -46,6 +51,10 @@ run_checks() {
   validate_sql
   echo "Running Sanctuary Sync API tests..."
   test_api
+  if command -v go >/dev/null 2>&1; then
+    echo "Running Ritual Stream tests..."
+    test_ritual_stream
+  fi
 }
 
 case "$CMD" in
@@ -63,6 +72,15 @@ case "$CMD" in
   test-api)
     test_api
     ;;
+  ritual-stream)
+    echo "Starting GlowPond Ritual Stream at http://localhost:$RITUAL_PORT"
+    export PORT="$RITUAL_PORT"
+    cd "$ROOT_DIR/services/ritual-stream"
+    exec go run ./cmd/ritual-stream
+    ;;
+  test-ritual-stream)
+    test_ritual_stream
+    ;;
   validate-sql)
     validate_sql
     ;;
@@ -70,7 +88,7 @@ case "$CMD" in
     run_checks
     ;;
   *)
-    echo "Usage: $0 [serve|api|test-api|validate-sql|check]" >&2
+    echo "Usage: $0 [serve|api|ritual-stream|test-api|test-ritual-stream|validate-sql|check]" >&2
     exit 1
     ;;
 esac

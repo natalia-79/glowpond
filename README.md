@@ -107,16 +107,27 @@ Shared sanctuary state models, daily rollover logic, Comfort settings, guided br
 - **Cross-Device Sync & Export:** `POST /api/v1/profiles/{id}/sync` returns a deterministic SHA-256 `ETag` and supports `If-None-Match` / `304 Not Modified` responses; `GET /api/v1/profiles/{id}/export` downloads a portable JSON backup.
 - **Health probes:** `GET /healthz` and `GET /readyz`.
 
+
+## Ritual Stream & Breath Cadence
+
+`services/ritual-stream/` is a zero-dependency Go 1.22 service (default port `8091`) for guided breath cadences, in-memory breath sessions, sanctuary pulse stats, and quiet-hours ritual reminders:
+
+- **Breath presets:** `GET /api/v1/presets` lists `lotus-4-4-6`, `box-4-4-4-4`, `evening-4-7-8`, and `soft-ripple-5-5`.
+- **Sessions & pulse:** `GET/POST /api/v1/sessions`, `GET /api/v1/sessions/{id}`, `POST /api/v1/sessions/{id}/complete`, and `GET /api/v1/pulse` (active sessions, completed sessions, and total mindful minutes).
+- **Phase stream:** `GET /api/v1/sessions/{id}/stream` sends Server-Sent Events named `phase` and a final `complete` event. `?max_events=N` ends the stream early.
+- **Quiet hours:** `POST /api/v1/schedules/evaluate` checks a timestamp and IANA timezone against overnight quiet hours such as `22:00`-`07:00`, and returns `should_notify`, `in_quiet_hours`, and `next_window_utc`.
+- **Health probe:** `GET /healthz`.
+
 ## Local storage schema
 
-`db/schema.sql` defines a SQLite-compatible schema for storing sanctuary profiles, comfort preferences, gentle daily intentions, lotus sessions, and sound presets, along with a `v_lotus_progress` view that calculates daily bloom stages. `db/migrations/002_sync_journal.sql` adds `reflection_notes`, `sync_checkpoints`, and the `v_weekly_sanctuary_summary` view. `db/seed.sql` provides gentle sample records.
+`db/schema.sql` defines a SQLite-compatible schema for storing sanctuary profiles, comfort preferences, gentle daily intentions, lotus sessions, and sound presets, along with a `v_lotus_progress` view that calculates daily bloom stages. `db/migrations/002_sync_journal.sql` adds `reflection_notes`, `sync_checkpoints`, and the `v_weekly_sanctuary_summary` view. `db/migrations/003_ritual_schedules.sql` adds `breath_presets`, `ritual_schedules` (timezone and quiet-hours window), and `ritual_sessions`, and seeds the default calm breath presets. `db/seed.sql` provides gentle sample records.
 
 ## Running locally & self-hosting
 
-- **macOS / Linux:** `./scripts/dev.sh` serves `web/` on port `8080`, `./scripts/dev.sh api` starts the Sanctuary Sync API on port `8090`, `./scripts/dev.sh test-api` runs the API test suite, `./scripts/dev.sh validate-sql` checks the SQLite schema and migrations, and `./scripts/dev.sh check` runs all local validations.
-- **Windows:** `scripts\dev.bat serve` serves `web/` locally, `scripts\dev.bat api` starts the Sanctuary Sync API, `scripts\dev.bat test-api` runs the API tests, or `scripts\dev.bat docker` starts the container stack.
-- **Docker Compose:** `docker compose up --build` runs both the non-root Nginx web container (`http://localhost:8080`) and the Python Sanctuary Sync API (`http://localhost:8090`) backed by a shared `glowpond-data` volume.
-- **Kubernetes:** `kubectl apply -k k8s/` deploys the Kustomize manifests for both `glowpond-web` and `glowpond-api` (`k8s/configmap.yaml`, `k8s/deployment.yaml`, `k8s/service.yaml`, `k8s/api-deployment.yaml`, `k8s/api-service.yaml`) with non-root security contexts, resource limits, and health probes.
+- **macOS / Linux:** `./scripts/dev.sh` serves `web/` on port `8080`, `./scripts/dev.sh api` starts the Sanctuary Sync API on port `8090`, `./scripts/dev.sh ritual-stream` starts the Ritual Stream service on port `8091`, `./scripts/dev.sh test-api` runs the API test suite, `./scripts/dev.sh test-ritual-stream` runs the Ritual Stream tests, `./scripts/dev.sh validate-sql` checks the SQLite schema and migrations, and `./scripts/dev.sh check` runs all local validations.
+- **Windows:** `scripts\dev.bat serve` serves `web/` locally, `scripts\dev.bat api` starts the Sanctuary Sync API, `scripts\dev.bat ritual-stream` starts the Ritual Stream service, `scripts\dev.bat test-api` runs the API tests, `scripts\dev.bat test-ritual-stream` runs the Ritual Stream tests, or `scripts\dev.bat docker` starts the container stack.
+- **Docker Compose:** `docker compose up --build` runs the non-root Nginx web container (`http://localhost:8080`), the Python Sanctuary Sync API (`http://localhost:8090`) backed by a shared `glowpond-data` volume, and the Go Ritual Stream service (`http://localhost:8091`).
+- **Kubernetes:** `kubectl apply -k k8s/` deploys the Kustomize manifests for `glowpond-web`, `glowpond-api`, and `glowpond-ritual-stream` (`k8s/configmap.yaml`, `k8s/deployment.yaml`, `k8s/service.yaml`, `k8s/api-deployment.yaml`, `k8s/api-service.yaml`, `k8s/ritual-stream-deployment.yaml`, `k8s/ritual-stream-service.yaml`) with non-root security contexts, resource limits, and health probes.
 
 ## License
 

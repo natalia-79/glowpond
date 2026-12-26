@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: glowpond-ritual-stream
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: glowpond-ritual-stream
+  ports:
+    - name: http
+      port: 8091
+      targetPort: http
+      protocol: TCP
