@@ -1,0 +1,13 @@
+[package]
+name = "pond-acoustics"
+version = "0.1.0"
+edition = "2021"
+description = "Deterministic pentatonic lotus chime synthesizer, sequence planner, and listening telemetry service for GlowPond."
+
+[lib]
+name = "pond_acoustics"
+path = "src/lib.rs"
+
+[[bin]]
+name = "pond-acoustics"
+path = "src/main.rs"
