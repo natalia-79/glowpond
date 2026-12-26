@@ -118,16 +118,27 @@ Shared sanctuary state models, daily rollover logic, Comfort settings, guided br
 - **Quiet hours:** `POST /api/v1/schedules/evaluate` checks a timestamp and IANA timezone against overnight quiet hours such as `22:00`-`07:00`, and returns `should_notify`, `in_quiet_hours`, and `next_window_utc`.
 - **Health probe:** `GET /healthz`.
 
+## Pond Acoustics & Chime Sequencer
+
+`services/pond-acoustics/` is a zero-dependency Rust service (default port `8092`) for deterministic pentatonic lotus chimes, water-ripple PCM WAV synthesis, timed chime sequences, and sanctuary listening telemetry:
+
+- **Soundscape presets:** `GET /api/v1/presets` lists `morning-mist`, `koi-lantern`, `rain-on-lilypad`, and `twilight-bells` with harmonic scale, BPM, reverb decay, and lotus mood tags.
+- **WAV previews:** `GET /api/v1/presets/{slug}/preview.wav` synthesizes a playable 16-bit PCM WAV chime preview (`Content-Type: audio/wav`, `X-Acoustic-Checksum`).
+- **Sequence planning:** `POST /api/v1/sequences/plan` returns a deterministic timed chime and ripple sequence for a breath cadence, duration, and preset.
+- **Listening telemetry:** `GET /api/v1/telemetry` and `POST /api/v1/telemetry/sessions` track in-memory (optionally JSONL-backed) listening sessions and preset popularity.
+- **CLI:** `--presets`, `--render-wav <preset> <output.wav> [--seconds N]`, `--plan <preset> <seconds>`, and `--serve [--port 8092]`.
+- **Health probe:** `GET /healthz`.
+
 ## Local storage schema
 
-`db/schema.sql` defines a SQLite-compatible schema for storing sanctuary profiles, comfort preferences, gentle daily intentions, lotus sessions, and sound presets, along with a `v_lotus_progress` view that calculates daily bloom stages. `db/migrations/002_sync_journal.sql` adds `reflection_notes`, `sync_checkpoints`, and the `v_weekly_sanctuary_summary` view. `db/migrations/003_ritual_schedules.sql` adds `breath_presets`, `ritual_schedules` (timezone and quiet-hours window), and `ritual_sessions`, and seeds the default calm breath presets. `db/seed.sql` provides gentle sample records.
+`db/schema.sql` defines a SQLite-compatible schema for storing sanctuary profiles, comfort preferences, gentle daily intentions, lotus sessions, and sound presets, along with a `v_lotus_progress` view that calculates daily bloom stages. `db/migrations/002_sync_journal.sql` adds `reflection_notes`, `sync_checkpoints`, and the `v_weekly_sanctuary_summary` view. `db/migrations/003_ritual_schedules.sql` adds `breath_presets`, `ritual_schedules` (timezone and quiet-hours window), and `ritual_sessions`, and seeds the default calm breath presets. `db/migrations/004_soundscape_presets.sql` adds `soundscape_presets`, `chime_sequence_rules`, `ambient_listening_sessions`, and the `v_soundscape_popularity` view, and seeds the four ambient soundscape presets. `db/seed.sql` provides gentle sample records.
 
 ## Running locally & self-hosting
 
-- **macOS / Linux:** `./scripts/dev.sh` serves `web/` on port `8080`, `./scripts/dev.sh api` starts the Sanctuary Sync API on port `8090`, `./scripts/dev.sh ritual-stream` starts the Ritual Stream service on port `8091`, `./scripts/dev.sh test-api` runs the API test suite, `./scripts/dev.sh test-ritual-stream` runs the Ritual Stream tests, `./scripts/dev.sh validate-sql` checks the SQLite schema and migrations, and `./scripts/dev.sh check` runs all local validations.
-- **Windows:** `scripts\dev.bat serve` serves `web/` locally, `scripts\dev.bat api` starts the Sanctuary Sync API, `scripts\dev.bat ritual-stream` starts the Ritual Stream service, `scripts\dev.bat test-api` runs the API tests, `scripts\dev.bat test-ritual-stream` runs the Ritual Stream tests, or `scripts\dev.bat docker` starts the container stack.
-- **Docker Compose:** `docker compose up --build` runs the non-root Nginx web container (`http://localhost:8080`), the Python Sanctuary Sync API (`http://localhost:8090`) backed by a shared `glowpond-data` volume, and the Go Ritual Stream service (`http://localhost:8091`).
-- **Kubernetes:** `kubectl apply -k k8s/` deploys the Kustomize manifests for `glowpond-web`, `glowpond-api`, and `glowpond-ritual-stream` (`k8s/configmap.yaml`, `k8s/deployment.yaml`, `k8s/service.yaml`, `k8s/api-deployment.yaml`, `k8s/api-service.yaml`, `k8s/ritual-stream-deployment.yaml`, `k8s/ritual-stream-service.yaml`) with non-root security contexts, resource limits, and health probes.
+- **macOS / Linux:** `./scripts/dev.sh` serves `web/` on port `8080`, `./scripts/dev.sh api` starts the Sanctuary Sync API on port `8090`, `./scripts/dev.sh ritual-stream` starts the Ritual Stream service on port `8091`, `./scripts/dev-acoustics.sh serve` starts Pond Acoustics on port `8092`, `./scripts/dev.sh test-api` runs the API test suite, `./scripts/dev.sh test-ritual-stream` runs the Ritual Stream tests, `./scripts/dev-acoustics.sh test` runs the Pond Acoustics tests, `./scripts/dev.sh validate-sql` checks the SQLite schema and migrations, and `./scripts/dev.sh check` runs all local validations.
+- **Windows:** `scripts\dev.bat serve` serves `web/` locally, `scripts\dev.bat api` starts the Sanctuary Sync API, `scripts\dev.bat ritual-stream` starts the Ritual Stream service, `scripts\dev-acoustics.bat serve` starts Pond Acoustics, `scripts\dev.bat test-api` runs the API tests, `scripts\dev.bat test-ritual-stream` runs the Ritual Stream tests, `scripts\dev-acoustics.bat test` runs the Pond Acoustics tests, or `scripts\dev.bat docker` starts the container stack.
+- **Docker Compose:** `docker compose up --build` runs the non-root Nginx web container (`http://localhost:8080`), the Python Sanctuary Sync API (`http://localhost:8090`) backed by a shared `glowpond-data` volume, the Go Ritual Stream service (`http://localhost:8091`), and the Rust Pond Acoustics service (`http://localhost:8092`).
+- **Kubernetes:** `kubectl apply -k k8s/` deploys the Kustomize manifests for `glowpond-web`, `glowpond-api`, `glowpond-ritual-stream`, and `glowpond-pond-acoustics` (`k8s/configmap.yaml`, `k8s/deployment.yaml`, `k8s/service.yaml`, `k8s/api-deployment.yaml`, `k8s/api-service.yaml`, `k8s/ritual-stream-deployment.yaml`, `k8s/ritual-stream-service.yaml`, `k8s/pond-acoustics-deployment.yaml`, `k8s/pond-acoustics-service.yaml`) with non-root security contexts, resource limits, and health probes.
 
 ## License
 
