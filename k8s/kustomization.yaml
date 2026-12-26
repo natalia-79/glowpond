@@ -10,3 +10,5 @@ resources:
   - configmap.yaml
   - deployment.yaml
   - service.yaml
+  - api-deployment.yaml
+  - api-service.yaml

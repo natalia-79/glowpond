@@ -98,16 +98,25 @@ Shared sanctuary state models, daily rollover logic, Comfort settings, guided br
 - **iOS / macOS (Swift):** `mobile/ios/` — Swift Package (`GlowPondCore` library, `GlowPondApp` SwiftUI companion view with reduced-motion and VoiceOver support, and XCTest suite). Run `swift test` inside `mobile/ios`.
 - **Android (Kotlin):** `mobile/android/` — Kotlin JVM 17 Gradle module (`com.glowpond.core` state holder, `com.glowpond.ui` declarative screen and palette tokens, and JUnit 5 tests). Run `gradle test` inside `mobile/android`.
 
+## Sanctuary Sync & Reflection API
+
+`services/sanctuary-api/` provides a zero-dependency Python 3 + SQLite service (`http.server` + `sqlite3`) for self-hosted deployments and cross-device sync across the web app, Swift iOS/macOS companion, and Kotlin Android companion:
+
+- **Profiles & Comfort:** `GET/POST /api/v1/profiles`, `GET /api/v1/profiles/{id}`, `PUT /api/v1/profiles/{id}/comfort`.
+- **Lotus Sessions & Reflections:** `GET/POST /api/v1/profiles/{id}/sessions` (accumulates daily calm time and updates `days_visited`) and `GET/POST /api/v1/profiles/{id}/reflections` (gentle mood-tagged notes).
+- **Cross-Device Sync & Export:** `POST /api/v1/profiles/{id}/sync` returns a deterministic SHA-256 `ETag` and supports `If-None-Match` / `304 Not Modified` responses; `GET /api/v1/profiles/{id}/export` downloads a portable JSON backup.
+- **Health probes:** `GET /healthz` and `GET /readyz`.
+
 ## Local storage schema
 
-`db/schema.sql` defines a SQLite-compatible schema for storing sanctuary profiles, comfort preferences, gentle daily intentions, lotus sessions, and sound presets, along with a `v_lotus_progress` view that calculates daily bloom stages. `db/seed.sql` provides gentle sample records.
+`db/schema.sql` defines a SQLite-compatible schema for storing sanctuary profiles, comfort preferences, gentle daily intentions, lotus sessions, and sound presets, along with a `v_lotus_progress` view that calculates daily bloom stages. `db/migrations/002_sync_journal.sql` adds `reflection_notes`, `sync_checkpoints`, and the `v_weekly_sanctuary_summary` view. `db/seed.sql` provides gentle sample records.
 
 ## Running locally & self-hosting
 
-- **macOS / Linux:** `./scripts/dev.sh` serves `web/` on port `8080`, `./scripts/dev.sh validate-sql` checks the SQLite schema, and `./scripts/dev.sh check` runs local validations.
-- **Windows:** `scripts\dev.bat serve` serves `web/` locally, or `scripts\dev.bat docker` starts the container stack.
-- **Docker Compose:** `docker compose up --build` builds the non-root Nginx container (`Dockerfile` + `docker/nginx.conf`) with a `/healthz` check and serves GlowPond on `http://localhost:8080`.
-- **Kubernetes:** `kubectl apply -k k8s/` deploys the Kustomize manifests (`k8s/configmap.yaml`, `k8s/deployment.yaml`, `k8s/service.yaml`) with non-root security contexts, resource limits, and health probes.
+- **macOS / Linux:** `./scripts/dev.sh` serves `web/` on port `8080`, `./scripts/dev.sh api` starts the Sanctuary Sync API on port `8090`, `./scripts/dev.sh test-api` runs the API test suite, `./scripts/dev.sh validate-sql` checks the SQLite schema and migrations, and `./scripts/dev.sh check` runs all local validations.
+- **Windows:** `scripts\dev.bat serve` serves `web/` locally, `scripts\dev.bat api` starts the Sanctuary Sync API, `scripts\dev.bat test-api` runs the API tests, or `scripts\dev.bat docker` starts the container stack.
+- **Docker Compose:** `docker compose up --build` runs both the non-root Nginx web container (`http://localhost:8080`) and the Python Sanctuary Sync API (`http://localhost:8090`) backed by a shared `glowpond-data` volume.
+- **Kubernetes:** `kubectl apply -k k8s/` deploys the Kustomize manifests for both `glowpond-web` and `glowpond-api` (`k8s/configmap.yaml`, `k8s/deployment.yaml`, `k8s/service.yaml`, `k8s/api-deployment.yaml`, `k8s/api-service.yaml`) with non-root security contexts, resource limits, and health probes.
 
 ## License
 

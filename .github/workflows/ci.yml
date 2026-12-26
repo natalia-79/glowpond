@@ -30,17 +30,22 @@ jobs:
           node --check web/js/pond.js
           bash -n scripts/dev.sh
 
-      - name: Validate SQLite schema and seed data
+      - name: Validate SQLite schema, migrations, and seed data
         run: |
           python3 - <<'PY'
           import pathlib, sqlite3
 
           conn = sqlite3.connect(":memory:")
           conn.executescript(pathlib.Path("db/schema.sql").read_text(encoding="utf-8"))
+          for migration in sorted(pathlib.Path("db/migrations").glob("*.sql")):
+              conn.executescript(migration.read_text(encoding="utf-8"))
           conn.executescript(pathlib.Path("db/seed.sql").read_text(encoding="utf-8"))
           rows = conn.execute("SELECT display_name, lotus_stage, progress_ratio FROM v_lotus_progress").fetchall()
+          summary = conn.execute("SELECT display_name, total_sessions, total_calm_minutes FROM v_weekly_sanctuary_summary").fetchall()
           assert len(rows) >= 3, f"Expected rows in v_lotus_progress, got {rows}"
+          assert len(summary) >= 2, f"Expected rows in v_weekly_sanctuary_summary, got {summary}"
           print("v_lotus_progress rows:", rows)
+          print("v_weekly_sanctuary_summary rows:", summary)
           PY
 
       - name: Validate YAML manifests
@@ -59,6 +64,23 @@ jobs:
               assert docs, f"Empty YAML document: {path}"
               print(f"YAML OK: {path}")
           PY
+
+  sanctuary-api:
+    name: Sanctuary Sync API (Python)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Sanctuary API unit and HTTP integration tests
+        env:
+          PYTHONPATH: services/sanctuary-api
+        run: python3 -m unittest discover -s services/sanctuary-api/tests -v
 
   swift-core:
     name: Swift Companion Core
