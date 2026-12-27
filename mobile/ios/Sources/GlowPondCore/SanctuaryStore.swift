@@ -161,4 +161,11 @@ public final class SanctuaryStore {
             lotus.completedDay = lotus.day
         }
     }
+
+    /// Applies lotus and comfort state reconciled with the Sanctuary API. Audio stays off.
+    public func restoreReconciled(lotus reconciledLotus: LotusGoal, comfort reconciledComfort: ComfortSettings) {
+        self.lotus = reconciledLotus
+        self.comfort = reconciledComfort
+        self.soundsEnabled = false
+    }
 }

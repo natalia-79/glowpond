@@ -98,6 +98,29 @@ Shared sanctuary state models, daily rollover logic, Comfort settings, guided br
 - **iOS / macOS (Swift):** `mobile/ios/` — Swift Package (`GlowPondCore` library, `GlowPondApp` SwiftUI companion view with reduced-motion and VoiceOver support, and XCTest suite). Run `swift test` inside `mobile/ios`.
 - **Android (Kotlin):** `mobile/android/` — Kotlin JVM 17 Gradle module (`com.glowpond.core` state holder, `com.glowpond.ui` declarative screen and palette tokens, and JUnit 5 tests). Run `gradle test` inside `mobile/android`.
 
+### Swift sync, breath cadence, and ritual scheduling
+
+`GlowPondCore` also includes a service layer that talks to the Sanctuary Sync API and Ritual Stream service:
+
+- **Sanctuary sync client** (`SanctuarySyncClient`): `Codable` models for profiles, lotus sessions, reflections, comfort preferences, and `glowpond.sanctuary.v1` exports, plus calls for recording calm time, saving reflections, updating comfort, exporting, and `POST /sync` with `If-None-Match` / `304 Not Modified` handling.
+- **Ritual Stream client** (`RitualStreamClient`): breath presets, session start/complete, bounded SSE collection (`?max_events=N`) decoded by an incremental `SSEParser`, and remote schedule evaluation.
+- **Offline queue** (`OfflineSyncQueue`): ordered, persistable queue of writes made offline. It replays in capture order, stops on connectivity failures, drops rejected writes, coalesces pending comfort updates, and checks whether an uncertain calm-time or reflection delivery already landed before retrying, so calm minutes are not double counted.
+- **Conflict resolution** (`SanctuaryReconciler`): merges local lotus state with a server snapshot. Calm time for the day takes the larger value plus queued offline minutes, days visited never decreases, queued intention edits win over the server copy, and comfort follows the server unless a local comfort update is still queued.
+- **Breath cadence engine** (`BreathCadenceEngine`, `BreathSessionClock`): reproduces ritual-stream phase timing for the built-in presets (Lotus Breath, Box Breath, Evening Unwind, Soft Ripple), including rest phases and skipped zero-length holds, with a pausable session clock and lotus openness curve.
+- **Ritual schedule evaluator** (`RitualScheduleEvaluator`): offline equivalent of `POST /api/v1/schedules/evaluate`, with overnight quiet hours, deferred ritual times, and IANA time zones.
+
+HTTP access goes through the `HTTPTransport` protocol, so the clients can be tested with stubbed responses. The live contract tests run only when `GLOWPOND_LIVE_SANCTUARY_URL` and `GLOWPOND_LIVE_RITUAL_URL` point at running services:
+
+```bash
+cd mobile/ios
+swift test
+
+# Optional: verify against locally running services
+GLOWPOND_LIVE_SANCTUARY_URL=http://127.0.0.1:8090 \
+GLOWPOND_LIVE_RITUAL_URL=http://127.0.0.1:8091 \
+swift test --filter LiveServiceContractTests
+```
+
 ## Sanctuary Sync & Reflection API
 
 `services/sanctuary-api/` provides a zero-dependency Python 3 + SQLite service (`http.server` + `sqlite3`) for self-hosted deployments and cross-device sync across the web app, Swift iOS/macOS companion, and Kotlin Android companion:
