@@ -117,6 +117,38 @@ jobs:
         working-directory: mobile/android
         run: gradle test --info
 
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+
+      - name: Verify Kotlin clients against live Sanctuary API and Ritual Stream
+        run: |
+          set -euo pipefail
+          GLOWPOND_HOST=127.0.0.1 GLOWPOND_PORT=8090 GLOWPOND_DB_PATH="$RUNNER_TEMP/glowpond-kotlin.db" \
+            PYTHONPATH=services/sanctuary-api python3 -m sanctuary_api > "$RUNNER_TEMP/sanctuary-api.log" 2>&1 &
+          (cd services/ritual-stream && PORT=8091 go run ./cmd/ritual-stream > "$RUNNER_TEMP/ritual-stream.log" 2>&1 &)
+          for url in http://127.0.0.1:8090/healthz http://127.0.0.1:8091/healthz; do
+            for attempt in $(seq 1 60); do
+              if curl -fsS "$url" > /dev/null; then break; fi
+              if [ "$attempt" -eq 60 ]; then
+                echo "Service did not become healthy: $url"
+                cat "$RUNNER_TEMP/sanctuary-api.log" "$RUNNER_TEMP/ritual-stream.log" || true
+                exit 1
+              fi
+              sleep 1
+            done
+          done
+          cd mobile/android
+          GLOWPOND_LIVE_SANCTUARY_URL=http://127.0.0.1:8090 \
+          GLOWPOND_LIVE_RITUAL_URL=http://127.0.0.1:8091 \
+            gradle test --tests 'com.glowpond.core.LiveServiceContractTest' --rerun-tasks --info
+
   ritual-stream-go:
     name: Ritual Stream (Go)
     runs-on: ubuntu-latest

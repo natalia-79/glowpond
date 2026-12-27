@@ -96,7 +96,7 @@ npx cap sync
 Shared sanctuary state models, daily rollover logic, Comfort settings, guided breathing timings (4 · 2 · 6 and 6 · 3 · 9), and quiet-by-default audio rules are also packaged for native mobile companions:
 
 - **iOS / macOS (Swift):** `mobile/ios/` — Swift Package (`GlowPondCore` library, `GlowPondApp` SwiftUI companion view with reduced-motion and VoiceOver support, and XCTest suite). Run `swift test` inside `mobile/ios`.
-- **Android (Kotlin):** `mobile/android/` — Kotlin JVM 17 Gradle module (`com.glowpond.core` state holder, `com.glowpond.ui` declarative screen and palette tokens, and JUnit 5 tests). Run `gradle test` inside `mobile/android`.
+- **Android (Kotlin):** `mobile/android/` — Kotlin JVM 17 Gradle module (`com.glowpond.core` state holder and service clients, `com.glowpond.ui` declarative screen and palette tokens, and JUnit 5 tests). Run `gradle test` inside `mobile/android`.
 
 ### Swift sync, breath cadence, and ritual scheduling
 
@@ -119,6 +119,29 @@ swift test
 GLOWPOND_LIVE_SANCTUARY_URL=http://127.0.0.1:8090 \
 GLOWPOND_LIVE_RITUAL_URL=http://127.0.0.1:8091 \
 swift test --filter LiveServiceContractTests
+```
+
+### Kotlin sync, breath cadence, and ritual scheduling
+
+The Android companion in `mobile/android/` includes the same service layer as `GlowPondCore`, written in Kotlin for JVM 17 and using Gson for JSON and `java.net.http` for HTTP:
+
+- **Sanctuary sync client** (`SanctuarySyncClient`): models for profiles, lotus sessions, reflections, comfort preferences, and `glowpond.sanctuary.v1` exports, plus calls for recording calm time, saving reflections, updating comfort, exporting, and `POST /sync` with `If-None-Match` / `304 Not Modified` handling. Sync requests default to the `android` platform.
+- **Ritual Stream client** (`RitualStreamClient`): breath presets, session start/complete, bounded SSE collection (`?max_events=N`) decoded by an incremental `SSEParser` that handles chunk boundaries and CRLF line endings, and remote schedule evaluation.
+- **Offline queue** (`OfflineSyncQueue`): ordered queue of writes made offline that can be saved and restored as JSON. It replays in capture order, stops on connectivity failures, drops rejected writes, coalesces pending comfort updates, and checks whether an uncertain calm-time or reflection delivery already landed before retrying, so calm minutes are not double counted.
+- **Conflict resolution** (`SanctuaryReconciler`): merges local lotus state with a server snapshot. Calm time for the day takes the larger value plus queued offline minutes, days visited never decreases, queued intention edits win over the server copy, and comfort follows the server unless a local comfort update is still queued. `SanctuaryStateHolder.applyReconciled` applies the result and keeps audio off.
+- **Breath cadence engine** (`BreathCadenceEngine`, `BreathSessionClock`): reproduces ritual-stream phase timing for the built-in presets (Lotus Breath, Box Breath, Evening Unwind, Soft Ripple), including rest phases and skipped zero-length holds, with a pausable session clock and lotus openness curve.
+- **Ritual schedule evaluator** (`RitualScheduleEvaluator`): offline equivalent of `POST /api/v1/schedules/evaluate`, with overnight quiet hours, deferred ritual times, and IANA time zones.
+
+HTTP access goes through the `HTTPTransport` interface, so the clients can be tested with stubbed responses. Client calls are synchronous and should run off the Android main thread. The live contract tests run only when `GLOWPOND_LIVE_SANCTUARY_URL` and `GLOWPOND_LIVE_RITUAL_URL` point at running services:
+
+```bash
+cd mobile/android
+gradle test
+
+# Optional: verify against locally running services
+GLOWPOND_LIVE_SANCTUARY_URL=http://127.0.0.1:8090 \
+GLOWPOND_LIVE_RITUAL_URL=http://127.0.0.1:8091 \
+gradle test --tests 'com.glowpond.core.LiveServiceContractTest'
 ```
 
 ## Sanctuary Sync & Reflection API
