@@ -9,6 +9,7 @@ import threading
 from datetime import datetime, timezone
 from typing import Any
 
+from .idempotency import DEFAULT_TTL_SECONDS, IdempotencyStore
 from .models import (
     MAX_CALM_MS_PER_DAY,
     NotFoundError,
@@ -35,9 +36,17 @@ def _utc_now() -> str:
 class SanctuaryRepository:
     """Thread-safe SQLite data access layer for GlowPond sanctuary state."""
 
-    def __init__(self, conn: sqlite3.Connection) -> None:
+    def __init__(
+        self,
+        conn: sqlite3.Connection,
+        *,
+        idempotency_ttl_seconds: int = DEFAULT_TTL_SECONDS,
+    ) -> None:
         self._conn = conn
         self._lock = threading.RLock()
+        self.idempotency = IdempotencyStore(
+            conn, self._lock, ttl_seconds=idempotency_ttl_seconds
+        )
 
     def ping(self) -> bool:
         with self._lock:

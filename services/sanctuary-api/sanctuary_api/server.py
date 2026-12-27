@@ -9,6 +9,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from .idempotency import (
+    REPLAYED_HEADER,
+    Reservation,
+    StoredResponse,
+    request_fingerprint,
+    validate_key,
+)
 from .models import NotFoundError, SanctuaryError, ValidationError
 from .repository import SanctuaryRepository
 
@@ -47,7 +54,8 @@ class SanctuaryRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("Access-Control-Allow-Origin", self.server.cors_origin)
         self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, If-None-Match")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, If-None-Match, Idempotency-Key")
+        self.send_header("Access-Control-Expose-Headers", "ETag, Idempotency-Replayed")
         if extra:
             for key, value in extra.items():
                 self.send_header(key, value)
@@ -71,6 +79,82 @@ class SanctuaryRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self._send_common_headers(extra_headers)
         self.end_headers()
+
+    def _send_stored(self, stored: StoredResponse) -> None:
+        headers = dict(stored.headers)
+        headers[REPLAYED_HEADER] = "true"
+        if stored.body == "":
+            self._send_empty(stored.status, headers)
+            return
+        body = stored.body.encode("utf-8")
+        self.send_response(stored.status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self._send_common_headers(headers)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _mutation(
+        self,
+        method: str,
+        path: str,
+        perform: Any,
+    ) -> None:
+        """Run a mutating handler, honoring an optional Idempotency-Key header.
+
+        ``perform(body)`` returns ``(status, payload, headers, empty)``. With a
+        key, the first attempt reserves the key and stores its response;
+        identical retries replay the stored response, a retry that overlaps the
+        original gets 409, and reuse of the key for a different request gets 422.
+        """
+        body = self._read_json_body()
+        raw_key = self.headers.get("Idempotency-Key")
+        if raw_key is None:
+            status, payload, headers, empty = perform(body)
+            if empty:
+                self._send_empty(status, headers)
+            else:
+                self._send_json(status, payload, headers)
+            return
+
+        key = validate_key(raw_key)
+        fingerprint = request_fingerprint(
+            method, path, body, if_none_match=self.headers.get("If-None-Match")
+        )
+        store = self.server.repository.idempotency
+        outcome = store.begin(key, fingerprint)
+        if isinstance(outcome, StoredResponse):
+            self._send_stored(outcome)
+            return
+
+        reservation: Reservation = outcome
+        try:
+            status, payload, headers, empty = perform(body)
+        except SanctuaryError as err:
+            if err.status_code >= 500:
+                store.abort(reservation)
+                raise
+            # Client errors are deterministic for the same request, so store
+            # them and replay them on retry.
+            error_payload = {"error": str(err)}
+            store.complete(
+                reservation,
+                int(err.status_code),
+                json.dumps(error_payload, separators=(",", ":")),
+                {},
+            )
+            self._send_json(err.status_code, error_payload)
+            return
+        except Exception:
+            store.abort(reservation)
+            raise
+
+        stored_body = "" if empty else json.dumps(payload, separators=(",", ":"))
+        store.complete(reservation, int(status), stored_body, dict(headers or {}))
+        if empty:
+            self._send_empty(status, headers)
+        else:
+            self._send_json(status, payload, headers)
 
     def _read_json_body(self) -> dict[str, Any]:
         length_header = self.headers.get("Content-Length", "0")
@@ -139,8 +223,11 @@ class SanctuaryRequestHandler(BaseHTTPRequestHandler):
                     self._send_json(HTTPStatus.OK, {"profiles": repo.list_profiles()})
                     return
                 if method == "POST":
-                    created = repo.create_profile(self._read_json_body())
-                    self._send_json(HTTPStatus.CREATED, created)
+                    self._mutation(
+                        method,
+                        path,
+                        lambda body: (HTTPStatus.CREATED, repo.create_profile(body), None, False),
+                    )
                     return
 
             if m := PROFILE_RE.match(path):
@@ -150,8 +237,17 @@ class SanctuaryRequestHandler(BaseHTTPRequestHandler):
 
             if m := COMFORT_RE.match(path):
                 if method == "PUT":
-                    updated = repo.update_comfort(int(m.group(1)), self._read_json_body())
-                    self._send_json(HTTPStatus.OK, updated)
+                    profile_id = int(m.group(1))
+                    self._mutation(
+                        method,
+                        path,
+                        lambda body: (
+                            HTTPStatus.OK,
+                            repo.update_comfort(profile_id, body),
+                            None,
+                            False,
+                        ),
+                    )
                     return
 
             if m := SESSIONS_RE.match(path):
@@ -164,8 +260,16 @@ class SanctuaryRequestHandler(BaseHTTPRequestHandler):
                     )
                     return
                 if method == "POST":
-                    session = repo.record_calm_session(profile_id, self._read_json_body())
-                    self._send_json(HTTPStatus.OK, session)
+                    self._mutation(
+                        method,
+                        path,
+                        lambda body: (
+                            HTTPStatus.OK,
+                            repo.record_calm_session(profile_id, body),
+                            None,
+                            False,
+                        ),
+                    )
                     return
 
             if m := REFLECTIONS_RE.match(path):
@@ -178,21 +282,31 @@ class SanctuaryRequestHandler(BaseHTTPRequestHandler):
                     )
                     return
                 if method == "POST":
-                    note = repo.add_reflection(profile_id, self._read_json_body())
-                    self._send_json(HTTPStatus.CREATED, note)
+                    self._mutation(
+                        method,
+                        path,
+                        lambda body: (
+                            HTTPStatus.CREATED,
+                            repo.add_reflection(profile_id, body),
+                            None,
+                            False,
+                        ),
+                    )
                     return
 
             if m := SYNC_RE.match(path):
                 if method == "POST":
                     profile_id = int(m.group(1))
-                    body = self._read_json_body()
-                    etag = self.headers.get("If-None-Match") or body.get("known_state_hash")
-                    result, unchanged = repo.sync_snapshot(profile_id, body, if_none_match=etag)
-                    headers = {"ETag": f'"{result["state_hash"]}"'}
-                    if unchanged and self.headers.get("If-None-Match"):
-                        self._send_empty(HTTPStatus.NOT_MODIFIED, headers)
-                        return
-                    self._send_json(HTTPStatus.OK, result, headers)
+
+                    def perform_sync(body: dict[str, Any]) -> tuple[int, Any, dict[str, str], bool]:
+                        etag = self.headers.get("If-None-Match") or body.get("known_state_hash")
+                        result, unchanged = repo.sync_snapshot(profile_id, body, if_none_match=etag)
+                        headers = {"ETag": f'"{result["state_hash"]}"'}
+                        if unchanged and self.headers.get("If-None-Match"):
+                            return HTTPStatus.NOT_MODIFIED, None, headers, True
+                        return HTTPStatus.OK, result, headers, False
+
+                    self._mutation(method, path, perform_sync)
                     return
 
             if m := EXPORT_RE.match(path):

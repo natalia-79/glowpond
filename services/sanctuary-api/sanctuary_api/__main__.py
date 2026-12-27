@@ -8,6 +8,7 @@ import signal
 import sys
 
 from .db import bootstrap_database, open_connection
+from .idempotency import DEFAULT_TTL_SECONDS
 from .repository import SanctuaryRepository
 from .server import SanctuaryHTTPServer
 
@@ -23,7 +24,11 @@ def main() -> int:
 
     conn = open_connection(db_path)
     bootstrap_database(conn, db_dir=db_dir, seed=seed)
-    repo = SanctuaryRepository(conn)
+    idempotency_ttl = int(
+        os.environ.get("GLOWPOND_IDEMPOTENCY_TTL_SECONDS", str(DEFAULT_TTL_SECONDS))
+    )
+    repo = SanctuaryRepository(conn, idempotency_ttl_seconds=idempotency_ttl)
+    repo.idempotency.purge_expired()
     server = SanctuaryHTTPServer((host, port), repo, cors_origin=cors_origin)
 
     def _shutdown(_signum: int, _frame: object) -> None:
