@@ -150,6 +150,12 @@ class SanctuaryStateHolder(
         return state
     }
 
+    /** Applies lotus and comfort state reconciled with the Sanctuary API. Audio stays off. */
+    fun applyReconciled(lotus: LotusState, comfort: ComfortSettings): SanctuaryUiState {
+        state = state.copy(lotus = lotus, comfort = comfort, soundsEnabled = false)
+        return state
+    }
+
     fun evaluateBreath(elapsedSeconds: Double): BreathSnapshot =
         BreathSnapshot.sample(elapsedSeconds, state.breathPace, state.breathingPaused)
 
