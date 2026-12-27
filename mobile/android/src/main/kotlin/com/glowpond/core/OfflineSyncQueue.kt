@@ -22,7 +22,16 @@ data class QueuedMutation(
     val baselineCalmMs: Long? = null,
     /** Whether a previous delivery attempt failed after the request may have reached the server. */
     val deliveryUncertain: Boolean = false,
-)
+    /** Stable key sent as `Idempotency-Key` on every delivery attempt of this entry. */
+    val idempotencyKey: String? = null,
+) {
+    /**
+     * The idempotency key for this entry. Entries restored from storage written
+     * before keys were recorded fall back to their stable entry id.
+     */
+    val effectiveIdempotencyKey: String
+        get() = idempotencyKey?.takeIf { it.isNotEmpty() } ?: id
+}
 
 /** Outcome of flushing the offline queue. */
 data class FlushReport(
@@ -39,6 +48,9 @@ data class FlushReport(
  * Entries are replayed in capture order. Calm-time writes are additive on the
  * server, so a retry after an uncertain delivery first checks whether the
  * server already holds the delta relative to the baseline captured at enqueue.
+ * Each entry also carries a stable idempotency key that is sent with every
+ * attempt, letting the server replay the original response instead of
+ * applying a retried write twice.
  */
 class OfflineSyncQueue(
     entries: List<QueuedMutation> = emptyList(),
@@ -60,6 +72,7 @@ class OfflineSyncQueue(
         mutation: PendingMutation,
         baselineCalmMs: Long? = null,
         id: String = UUID.randomUUID().toString(),
+        idempotencyKey: String? = null,
     ): QueuedMutation {
         // Comfort updates are idempotent: keep only the latest pending update per profile.
         if (mutation is PendingMutation.UpdateComfort) {
@@ -71,6 +84,7 @@ class OfflineSyncQueue(
             sequence = nextSequence,
             mutation = mutation,
             baselineCalmMs = baselineCalmMs,
+            idempotencyKey = idempotencyKey ?: id,
         )
         nextSequence += 1
         items.add(entry)
@@ -108,6 +122,7 @@ class OfflineSyncQueue(
             o.addProperty("attempts", entry.attempts)
             entry.baselineCalmMs?.let { o.addProperty("baseline_calm_ms", it) }
             o.addProperty("delivery_uncertain", entry.deliveryUncertain)
+            entry.idempotencyKey?.let { o.addProperty("idempotency_key", it) }
             val m = when (val mutation = entry.mutation) {
                 is PendingMutation.RecordCalm -> mutation.request.toJson().apply { addProperty("type", "record_calm") }
                 is PendingMutation.AddReflection -> mutation.request.toJson().apply { addProperty("type", "add_reflection") }
@@ -147,6 +162,7 @@ class OfflineSyncQueue(
                     mutation = mutation,
                     baselineCalmMs = o.longOrNull("baseline_calm_ms"),
                     deliveryUncertain = o.bool("delivery_uncertain"),
+                    idempotencyKey = o.stringOrNull("idempotency_key"),
                 )
             }
             OfflineSyncQueue(
@@ -158,7 +174,9 @@ class OfflineSyncQueue(
 
         internal fun isRetryable(error: Throwable): Boolean {
             if (error is ServiceClientException.HttpStatus) {
-                return error.statusCode == 408 || error.statusCode == 429 || error.statusCode >= 500
+                // 409 means an earlier attempt with the same idempotency key is still
+                // being processed; retrying later replays its stored response.
+                return error.statusCode == 408 || error.statusCode == 409 || error.statusCode == 429 || error.statusCode >= 500
             }
             if (error is ServiceClientException.Decoding || error is ServiceClientException.InvalidRequest) return false
             return true
@@ -214,10 +232,11 @@ class OfflineSyncQueue(
     }
 
     private fun deliver(entry: QueuedMutation, client: SanctuarySyncClient) {
+        val key = entry.effectiveIdempotencyKey
         when (val mutation = entry.mutation) {
-            is PendingMutation.RecordCalm -> client.recordCalm(entry.profileId, mutation.request)
-            is PendingMutation.AddReflection -> client.addReflection(entry.profileId, mutation.request)
-            is PendingMutation.UpdateComfort -> client.updateComfort(entry.profileId, mutation.request)
+            is PendingMutation.RecordCalm -> client.recordCalm(entry.profileId, mutation.request, idempotencyKey = key)
+            is PendingMutation.AddReflection -> client.addReflection(entry.profileId, mutation.request, idempotencyKey = key)
+            is PendingMutation.UpdateComfort -> client.updateComfort(entry.profileId, mutation.request, idempotencyKey = key)
         }
     }
 

@@ -15,6 +15,22 @@ class SanctuarySyncClient(
     companion object {
         val DEFAULT_BASE_URL: URI = URI("http://127.0.0.1:8090")
 
+        /** Header carrying a stable key so the server can replay a retried write. */
+        const val IDEMPOTENCY_HEADER = "Idempotency-Key"
+
+        private fun idempotencyHeaders(key: String?): Map<String, String> {
+            if (key == null) return emptyMap()
+            val trimmed = key.trim()
+            val valid = trimmed.isNotEmpty() && trimmed.length <= 255 &&
+                trimmed.all { it.code in 0x21..0x7E }
+            if (!valid) {
+                throw ServiceClientException.InvalidRequest(
+                    "idempotency key must be 1 to 255 visible ASCII characters without spaces"
+                )
+            }
+            return mapOf(IDEMPOTENCY_HEADER to trimmed)
+        }
+
         private fun profilePath(profileId: Int, suffix: String = ""): String {
             if (profileId <= 0) throw ServiceClientException.InvalidRequest("profile id must be positive")
             return "/api/v1/profiles/$profileId$suffix"
@@ -59,8 +75,13 @@ class SanctuarySyncClient(
         return ServiceJson.decode(response.body) { o -> o.array("sessions").map(RemoteLotusSession::fromJson) }
     }
 
-    /** `POST /api/v1/profiles/{id}/sessions` */
-    fun recordCalm(profileId: Int, body: RecordCalmRequest): RemoteLotusSession {
+    /**
+     * `POST /api/v1/profiles/{id}/sessions`.
+     *
+     * Pass the same [idempotencyKey] on every retry of one logical write so the
+     * server applies the calm-time delta only once.
+     */
+    fun recordCalm(profileId: Int, body: RecordCalmRequest, idempotencyKey: String? = null): RemoteLotusSession {
         if (!DayKey.isValid(body.sessionDay)) {
             throw ServiceClientException.InvalidRequest("session_day must use YYYY-MM-DD format")
         }
@@ -70,7 +91,9 @@ class SanctuarySyncClient(
         if (body.intentionText != null && body.intentionText.length > LotusState.MAX_INTENTION_LENGTH) {
             throw ServiceClientException.InvalidRequest("intention_text must be at most 40 characters")
         }
-        val response = transport.send(request("POST", profilePath(profileId, "/sessions"), body = body.toJson()))
+        val response = transport.send(
+            request("POST", profilePath(profileId, "/sessions"), body = body.toJson(), headers = idempotencyHeaders(idempotencyKey))
+        )
         ServiceJson.check(response, 200, 201)
         return ServiceJson.decode(response.body, RemoteLotusSession::fromJson)
     }
@@ -82,8 +105,13 @@ class SanctuarySyncClient(
         return ServiceJson.decode(response.body) { o -> o.array("reflections").map(RemoteReflection::fromJson) }
     }
 
-    /** `POST /api/v1/profiles/{id}/reflections` */
-    fun addReflection(profileId: Int, body: AddReflectionRequest): RemoteReflection {
+    /**
+     * `POST /api/v1/profiles/{id}/reflections`.
+     *
+     * Pass the same [idempotencyKey] on every retry of one logical write so the
+     * server stores the reflection only once.
+     */
+    fun addReflection(profileId: Int, body: AddReflectionRequest, idempotencyKey: String? = null): RemoteReflection {
         if (!DayKey.isValid(body.sessionDay)) {
             throw ServiceClientException.InvalidRequest("session_day must use YYYY-MM-DD format")
         }
@@ -91,14 +119,18 @@ class SanctuarySyncClient(
         if (trimmed.isEmpty() || trimmed.length > 280) {
             throw ServiceClientException.InvalidRequest("note_text must be 1 to 280 characters")
         }
-        val response = transport.send(request("POST", profilePath(profileId, "/reflections"), body = body.toJson()))
+        val response = transport.send(
+            request("POST", profilePath(profileId, "/reflections"), body = body.toJson(), headers = idempotencyHeaders(idempotencyKey))
+        )
         ServiceJson.check(response, 200, 201)
         return ServiceJson.decode(response.body, RemoteReflection::fromJson)
     }
 
     /** `PUT /api/v1/profiles/{id}/comfort` */
-    fun updateComfort(profileId: Int, body: UpdateComfortRequest): RemoteComfort {
-        val response = transport.send(request("PUT", profilePath(profileId, "/comfort"), body = body.toJson()))
+    fun updateComfort(profileId: Int, body: UpdateComfortRequest, idempotencyKey: String? = null): RemoteComfort {
+        val response = transport.send(
+            request("PUT", profilePath(profileId, "/comfort"), body = body.toJson(), headers = idempotencyHeaders(idempotencyKey))
+        )
         ServiceJson.check(response, 200)
         return ServiceJson.decode(response.body, RemoteComfort::fromJson)
     }

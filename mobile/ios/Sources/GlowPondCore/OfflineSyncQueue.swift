@@ -18,6 +18,8 @@ public struct QueuedMutation: Codable, Equatable, Sendable, Identifiable {
     public var baselineCalmMs: Int64?
     /// Whether a previous delivery attempt failed after the request may have reached the server.
     public var deliveryUncertain: Bool
+    /// Stable key sent as `Idempotency-Key` on every delivery attempt of this entry.
+    public var idempotencyKey: String?
 
     public init(
         id: String = UUID().uuidString,
@@ -26,7 +28,8 @@ public struct QueuedMutation: Codable, Equatable, Sendable, Identifiable {
         attempts: Int = 0,
         mutation: PendingMutation,
         baselineCalmMs: Int64? = nil,
-        deliveryUncertain: Bool = false
+        deliveryUncertain: Bool = false,
+        idempotencyKey: String? = nil
     ) {
         self.id = id
         self.profileId = profileId
@@ -35,6 +38,14 @@ public struct QueuedMutation: Codable, Equatable, Sendable, Identifiable {
         self.mutation = mutation
         self.baselineCalmMs = baselineCalmMs
         self.deliveryUncertain = deliveryUncertain
+        self.idempotencyKey = idempotencyKey
+    }
+
+    /// The idempotency key for this entry. Entries restored from storage written
+    /// before keys were recorded fall back to their stable entry id.
+    public var effectiveIdempotencyKey: String {
+        if let key = idempotencyKey, !key.isEmpty { return key }
+        return id
     }
 }
 
@@ -52,6 +63,9 @@ public struct FlushReport: Equatable, Sendable {
 /// Entries are replayed in capture order. Calm-time writes are additive on the
 /// server, so a retry after an uncertain delivery first checks whether the
 /// server already holds the delta relative to the baseline captured at enqueue.
+/// Each entry also carries a stable idempotency key that is sent with every
+/// attempt, letting the server replay the original response instead of
+/// applying a retried write twice.
 public struct OfflineSyncQueue: Codable, Equatable, Sendable {
     public private(set) var entries: [QueuedMutation]
     public private(set) var nextSequence: Int
@@ -71,7 +85,8 @@ public struct OfflineSyncQueue: Codable, Equatable, Sendable {
         profileId: Int,
         _ mutation: PendingMutation,
         baselineCalmMs: Int64? = nil,
-        id: String = UUID().uuidString
+        id: String = UUID().uuidString,
+        idempotencyKey: String? = nil
     ) -> QueuedMutation {
         // Comfort updates are idempotent: keep only the latest pending update per profile.
         if case .updateComfort = mutation {
@@ -86,7 +101,8 @@ public struct OfflineSyncQueue: Codable, Equatable, Sendable {
             profileId: profileId,
             sequence: nextSequence,
             mutation: mutation,
-            baselineCalmMs: baselineCalmMs
+            baselineCalmMs: baselineCalmMs,
+            idempotencyKey: idempotencyKey ?? id
         )
         nextSequence += 1
         entries.append(entry)
@@ -112,7 +128,9 @@ public struct OfflineSyncQueue: Codable, Equatable, Sendable {
 
     static func isRetryable(_ error: Error) -> Bool {
         if case ServiceClientError.httpStatus(let code, _) = error {
-            return code == 408 || code == 429 || code >= 500
+            // 409 means an earlier attempt with the same idempotency key is still
+            // being processed; retrying later replays its stored response.
+            return code == 408 || code == 409 || code == 429 || code >= 500
         }
         if case ServiceClientError.decoding = error {
             return false
@@ -163,13 +181,14 @@ public struct OfflineSyncQueue: Codable, Equatable, Sendable {
     }
 
     private func deliver(_ entry: QueuedMutation, client: SanctuarySyncClient) async throws {
+        let key = entry.effectiveIdempotencyKey
         switch entry.mutation {
         case .recordCalm(let req):
-            try await client.recordCalm(profileId: entry.profileId, req)
+            try await client.recordCalm(profileId: entry.profileId, req, idempotencyKey: key)
         case .addReflection(let req):
-            try await client.addReflection(profileId: entry.profileId, req)
+            try await client.addReflection(profileId: entry.profileId, req, idempotencyKey: key)
         case .updateComfort(let req):
-            try await client.updateComfort(profileId: entry.profileId, req)
+            try await client.updateComfort(profileId: entry.profileId, req, idempotencyKey: key)
         }
     }
 

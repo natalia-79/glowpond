@@ -38,6 +38,19 @@ public struct SanctuarySyncClient: Sendable {
         try request("GET", path, query: query, body: Optional<SyncRequest>.none)
     }
 
+    /// Header carrying a stable key so the server can replay a retried write.
+    public static let idempotencyHeader = "Idempotency-Key"
+
+    private static func idempotencyHeaders(_ key: String?) throws -> [String: String] {
+        guard let key else { return [:] }
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= 255,
+              trimmed.unicodeScalars.allSatisfy({ $0.value > 0x20 && $0.value < 0x7F }) else {
+            throw ServiceClientError.invalidRequest("idempotency key must be 1 to 255 visible ASCII characters without spaces")
+        }
+        return [idempotencyHeader: trimmed]
+    }
+
     private static func profilePath(_ profileId: Int, _ suffix: String = "") throws -> String {
         guard profileId > 0 else {
             throw ServiceClientError.invalidRequest("profile id must be positive")
@@ -69,7 +82,14 @@ public struct SanctuarySyncClient: Sendable {
 
     /// `POST /api/v1/profiles/{id}/sessions`
     @discardableResult
-    public func recordCalm(profileId: Int, _ body: RecordCalmRequest) async throws -> RemoteLotusSession {
+    ///
+    /// Pass the same `idempotencyKey` on every retry of one logical write so the
+    /// server applies the calm-time delta only once.
+    public func recordCalm(
+        profileId: Int,
+        _ body: RecordCalmRequest,
+        idempotencyKey: String? = nil
+    ) async throws -> RemoteLotusSession {
         guard DayKey.isValid(body.sessionDay) else {
             throw ServiceClientError.invalidRequest("session_day must use YYYY-MM-DD format")
         }
@@ -80,7 +100,8 @@ public struct SanctuarySyncClient: Sendable {
             throw ServiceClientError.invalidRequest("intention_text must be at most 40 characters")
         }
         let path = try Self.profilePath(profileId, "/sessions")
-        let response = try await transport.send(try request("POST", path, body: body))
+        let headers = try Self.idempotencyHeaders(idempotencyKey)
+        let response = try await transport.send(try request("POST", path, body: body, headers: headers))
         try ServiceCoding.check(response, accepting: [200, 201])
         return try ServiceCoding.decode(RemoteLotusSession.self, from: response.body)
     }
@@ -96,7 +117,14 @@ public struct SanctuarySyncClient: Sendable {
 
     /// `POST /api/v1/profiles/{id}/reflections`
     @discardableResult
-    public func addReflection(profileId: Int, _ body: AddReflectionRequest) async throws -> RemoteReflection {
+    ///
+    /// Pass the same `idempotencyKey` on every retry of one logical write so the
+    /// server stores the reflection only once.
+    public func addReflection(
+        profileId: Int,
+        _ body: AddReflectionRequest,
+        idempotencyKey: String? = nil
+    ) async throws -> RemoteReflection {
         guard DayKey.isValid(body.sessionDay) else {
             throw ServiceClientError.invalidRequest("session_day must use YYYY-MM-DD format")
         }
@@ -105,16 +133,22 @@ public struct SanctuarySyncClient: Sendable {
             throw ServiceClientError.invalidRequest("note_text must be 1 to 280 characters")
         }
         let path = try Self.profilePath(profileId, "/reflections")
-        let response = try await transport.send(try request("POST", path, body: body))
+        let headers = try Self.idempotencyHeaders(idempotencyKey)
+        let response = try await transport.send(try request("POST", path, body: body, headers: headers))
         try ServiceCoding.check(response, accepting: [200, 201])
         return try ServiceCoding.decode(RemoteReflection.self, from: response.body)
     }
 
     /// `PUT /api/v1/profiles/{id}/comfort`
     @discardableResult
-    public func updateComfort(profileId: Int, _ body: UpdateComfortRequest) async throws -> RemoteComfort {
+    public func updateComfort(
+        profileId: Int,
+        _ body: UpdateComfortRequest,
+        idempotencyKey: String? = nil
+    ) async throws -> RemoteComfort {
         let path = try Self.profilePath(profileId, "/comfort")
-        let response = try await transport.send(try request("PUT", path, body: body))
+        let headers = try Self.idempotencyHeaders(idempotencyKey)
+        let response = try await transport.send(try request("PUT", path, body: body, headers: headers))
         try ServiceCoding.check(response, accepting: [200])
         return try ServiceCoding.decode(RemoteComfort.self, from: response.body)
     }
