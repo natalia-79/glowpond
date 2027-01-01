@@ -125,6 +125,7 @@
     <button id="complete" type="button">Mark today complete</button>
   </div>
   <button id="reset-today" type="button" class="link-btn">Start today's progress again</button>
+  <p id="lotus-sync-status" class="status-line lotus-sync-status" hidden></p>
 </section>
 
 <section id="sounds-panel" class="panel side-panel" hidden role="dialog" aria-modal="true" aria-labelledby="sounds-title">
@@ -188,6 +189,35 @@
     <button id="fullscreen" type="button" class="wide-btn">Full screen</button>
   </fieldset>
 
+  <details id="sync-section" class="sync-section">
+    <summary id="sync-summary"><span>Sync to a server</span><span id="sync-label" class="sync-label" data-phase="disabled">Off</span></summary>
+    <div class="sync-content">
+      <p id="sync-status" class="sync-status" role="status" aria-live="polite" aria-atomic="true">Saved only in this browser.</p>
+      <p class="setting-help">Optional. Copy your lotus time, intentions, scenes and comfort choices to a GlowPond sync server you choose. Nothing is sent until you turn this on. Changes stay in this browser if the connection drops.</p>
+
+      <form id="sync-form" autocomplete="off" novalidate>
+        <label class="sync-field-label" for="sync-server">Sync server address</label>
+        <input id="sync-server" name="sync-server" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://sync.example.com" aria-describedby="sync-error">
+        <label class="sync-field-label" for="sync-profile">Existing profile number (optional)</label>
+        <input id="sync-profile" name="sync-profile" type="text" inputmode="numeric" placeholder="Leave blank for a new profile" aria-describedby="sync-profile-help sync-error">
+        <p id="sync-profile-help" class="setting-help sync-help">Using an existing profile adds today's calm time and replaces that profile's comfort choices with the ones in this browser.</p>
+        <button id="sync-on" type="submit" class="primary wide-btn">Turn on sync</button>
+      </form>
+
+      <div id="sync-connected" hidden>
+        <p id="sync-destination" class="sync-destination"></p>
+        <div class="sync-actions">
+          <button id="sync-now" type="button" class="primary">Sync now</button>
+          <button id="sync-skip" type="button" hidden>Skip this change</button>
+        </div>
+        <p class="setting-help sync-help">Calm time is copied about once a minute. Starting today's progress again resets only this browser; the server keeps its history.</p>
+        <p class="setting-help sync-help">Turning off sync keeps everything in this browser and discards changes still waiting to sync. Copies already on the server remain there.</p>
+        <button id="sync-off" type="button" class="wide-btn">Turn off sync</button>
+      </div>
+      <p id="sync-error" class="status-line" role="alert"></p>
+    </div>
+  </details>
+
   <p id="comfort-status" class="status-line" aria-live="polite"></p>
 </section>
 
@@ -199,6 +229,7 @@
 <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
 
 <noscript><p class="welcome">GlowPond needs JavaScript to draw the pond.</p></noscript>
+<script src="js/sync.js"></script>
 <script src="js/pond.js"></script>
 </body>
 </html>

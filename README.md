@@ -67,12 +67,25 @@ npx serve web
 
 Open the local URL, tap the water for soft ripples, and explore **My Lotus**, **Breathe**, **Sounds** and **Comfort**.
 
+## Optional web sync
+
+GlowPond saves everything in your browser by default. To keep an extra copy, open **Comfort**, expand **Sync to a server**, and enter the address of your Sanctuary Sync API. You can create a new profile or connect to an existing profile number. Nothing is sent until you turn sync on.
+
+The browser copies today's calm time, intentions, scenes and comfort settings to that server. It is a one-way copy: changes made on other devices are not downloaded into the browser. Calm time is sent about once a minute. Waiting changes survive reloads and are sent when the connection returns, with a stable `Idempotency-Key` so retries do not add the same calm time twice. **My Lotus** shows a quiet sync status while sync is on. Resetting today's progress affects only the browser; the server keeps its recorded history.
+
+Run the browser sync tests and the live API contract test with Node.js 20 or later and Python 3:
+
+```bash
+npm test
+```
+
 ## Project layout
 
 ```
 web/
   index.html        page structure, panels and comfort settings
   css/style.css     calm themes, text comfort and layout
+  js/sync.js        optional server sync and persistent offline queue
   js/pond.js        pond drawing, lotus goals, breathing, sounds and scenes
   favicon.svg       lotus icon
   icons/            app icons

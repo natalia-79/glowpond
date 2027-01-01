@@ -28,8 +28,12 @@ jobs:
         run: |
           python3 -c 'import json; json.load(open("web/manifest.json", encoding="utf-8"))'
           node --check web/js/pond.js
+          node --check web/js/sync.js
           bash -n scripts/dev.sh
           bash -n scripts/dev-acoustics.sh
+
+      - name: Run web sync and live API contract tests
+        run: npm test
 
       - name: Validate SQLite schema, migrations, and seed data
         run: |

@@ -75,12 +75,19 @@
     return c;
   })();
 
-  const saveState = () => writeJSON(KEY, state);
-  const saveComfort = () => writeJSON(COMFORT_KEY, comfort);
+  const saveState = () => {
+    writeJSON(KEY, state);
+    if (webSync) webSync.observe(syncSnapshot());
+  };
+  const saveComfort = () => {
+    writeJSON(COMFORT_KEY, comfort);
+    if (webSync) webSync.observe(syncSnapshot());
+  };
 
   // Count today as a visit. Days visited only ever grows; a break never takes anything away.
   function recordVisit() {
     const today = localDate();
+    if (webSync && state.day !== today) webSync.observe(syncSnapshot(), { force: true });
     if (state.lastVisit !== today) {
       state.daysVisited += 1;
       state.lastVisit = today;
@@ -98,6 +105,102 @@
     if (state.day === today && state.lastVisit === today) return;
     recordVisit();
     updateUI();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Optional server sync                                                */
+  /* ------------------------------------------------------------------ */
+  let webSync = null;
+
+  function syncSnapshot() {
+    return {
+      day: state.day, ms: state.todayMs, intention: state.intention,
+      target: state.target, scene: state.scene,
+      comfort: { motion: comfort.motion, theme: comfort.theme, text_density: comfort.text }
+    };
+  }
+
+  function startWebSync() {
+    if (!window.GlowPondSync) return;
+    let storage = null;
+    try { storage = window.localStorage; } catch (e) { /* storage unavailable */ }
+
+    const errorBox = $('sync-error');
+    function showError(e) { errorBox.textContent = e && e.message ? e.message : 'Something went wrong. Please try again.'; }
+
+    function render(s) {
+      const text = window.GlowPondSync.describe(s);
+      const label = $('sync-label');
+      label.textContent = text.label;
+      label.dataset.phase = s.phase;
+      const status = $('sync-status');
+      if (status.textContent !== text.message) status.textContent = text.message;
+      $('sync-form').hidden = s.enabled;
+      $('sync-connected').hidden = !s.enabled;
+      $('sync-destination').textContent = s.server
+        ? s.server + (s.profileId ? ' · Profile ' + s.profileId : ' · Waiting for a profile')
+        : '';
+      const nowButton = $('sync-now');
+      nowButton.hidden = s.phase === 'blocked';
+      const skipButton = $('sync-skip');
+      const focused = document.activeElement;
+      skipButton.hidden = !s.canSkip;
+      if (!$('comfort-panel').hidden && ((focused === skipButton && skipButton.hidden) || (focused === nowButton && nowButton.hidden))) {
+        $('sync-off').focus({ preventScroll: true });
+      }
+      const lotusStatus = $('lotus-sync-status');
+      lotusStatus.hidden = !s.enabled;
+      const lotusText = 'Sync: ' + text.label + (s.pending ? ' · ' + s.pending + (s.pending === 1 ? ' change' : ' changes') + ' waiting' : '') + '. Manage sync in Comfort.';
+      if (lotusStatus.textContent !== lotusText) lotusStatus.textContent = lotusText;
+    }
+
+    if (['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)) {
+      $('sync-server').placeholder = 'http://localhost:8090';
+    }
+
+    webSync = window.GlowPondSync.create({
+      storage,
+      isOnline: () => navigator.onLine !== false,
+      locks: navigator.locks || null,
+      onChange: render
+    });
+    webSync.observe(syncSnapshot(), { force: true });
+    render(webSync.status());
+
+    $('sync-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      errorBox.textContent = '';
+      try {
+        rollover();
+        webSync.connect({ server: $('sync-server').value, profileId: $('sync-profile').value }, syncSnapshot());
+        $('sync-now').focus({ preventScroll: true });
+      } catch (err) { showError(err); }
+    });
+    $('sync-now').addEventListener('click', () => {
+      errorBox.textContent = '';
+      rollover();
+      webSync.observe(syncSnapshot(), { force: true });
+      webSync.flush({ manual: true });
+    });
+    $('sync-skip').addEventListener('click', () => {
+      errorBox.textContent = '';
+      webSync.skip();
+    });
+    $('sync-off').addEventListener('click', () => {
+      errorBox.textContent = '';
+      try {
+        webSync.disconnect();
+        $('sync-server').focus({ preventScroll: true });
+      } catch (err) { showError(err); }
+    });
+    window.addEventListener('online', () => {
+      webSync.observe(syncSnapshot(), { force: true });
+      webSync.online();
+    });
+    window.addEventListener('offline', () => webSync.offline());
+    window.addEventListener('storage', (e) => {
+      if (e.key === window.GlowPondSync.STORAGE_KEY || e.key === null) webSync.refreshStatus();
+    });
   }
 
   /* ------------------------------------------------------------------ */
@@ -230,9 +333,11 @@
     }
     // keep keyboard focus inside the open panel
     if (e.key === 'Tab' && openPanel) {
-      const f = panels[openPanel].el.querySelectorAll('button, input, [href], [tabindex]:not([tabindex="-1"])');
-      if (!f.length) return;
-      const first = f[0], last = f[f.length - 1];
+      const f = panels[openPanel].el.querySelectorAll('button, input, summary, [href], [tabindex]:not([tabindex="-1"])');
+      const visible = Array.from(f).filter((el) => !el.disabled && el.getClientRects().length > 0);
+
+      if (!visible.length) return;
+      const first = visible[0], last = visible[visible.length - 1];
       if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     }
@@ -1061,9 +1166,11 @@
   });
   $('reset-today').addEventListener('click', () => {
     rollover();
+    if (webSync) webSync.observe(syncSnapshot(), { force: true });
     state.todayMs = 0;
     state.completedDay = state.completedDay === state.day ? null : state.completedDay;
     celebratedToday = false;
+    if (webSync) webSync.observe(syncSnapshot(), { reset: true });
     saveState();
     updateUI();
     toast('Today\u2019s progress starts again. No rush.');
@@ -1077,8 +1184,19 @@
     $('fullscreen').textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen';
   });
 
-  document.addEventListener('visibilitychange', () => { lastTick = Date.now(); saveState(); });
-  window.addEventListener('pagehide', saveState);
+  function saveBeforeLeaving() {
+    writeJSON(KEY, state);
+    if (webSync) webSync.observe(syncSnapshot(), { force: true });
+  }
+  document.addEventListener('visibilitychange', () => {
+    lastTick = Date.now();
+    if (document.visibilityState === 'hidden') saveBeforeLeaving();
+    else {
+      saveState();
+      if (webSync) webSync.flush();
+    }
+  });
+  window.addEventListener('pagehide', saveBeforeLeaving);
 
   /* ------------------------------------------------------------------ */
   /* Start                                                               */
@@ -1091,6 +1209,7 @@
   if (!state.welcomed) els.welcome.hidden = false;
   updateUI();
   requestAnimationFrame(frame);
+  startWebSync();
 
   // Read-only snapshot used for checking behaviour
   window.GlowPond = {
